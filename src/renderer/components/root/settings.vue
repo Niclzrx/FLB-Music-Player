@@ -591,19 +591,6 @@ export default {
       "generateAlbumsData",
       "generateFoldersData",
     ]),
-  methods: {
-    ...mapMutations([
-      "setSettingValue",
-      "UIcontrollerToggleProperty",
-      "UIcontrollerSetPropertyValue",
-      "removeFolderTracks",
-      "pushNotification"
-    ]),
-    ...mapActions([
-      "generateArtistsData",
-      "generateAlbumsData",
-      "generateFoldersData",
-    ]),
     addFolder() {
       sendMessageToNode("addScanFolder", "");
     },
@@ -629,15 +616,14 @@ export default {
       });
       sendMessageToNode("repairCoversCustom", payload);
     },
-    async findSameCoverTracks(albumArt: string) {
-      try {
-        const tracks = await ipcRenderer.invoke("findTracksByCover", albumArt);
+    findSameCoverTracks(albumArt) {
+      ipcRenderer.invoke("findTracksByCover", albumArt).then((tracks) => {
         this.sameCoverTracks = tracks || [];
         // Auto-seleciona todas as faixas com mesma capa
-        this.selectedTracks = [...new Set([...this.selectedTracks, ...tracks.map((t) => t.fileLocation)])];
-      } catch (error) {
+        this.selectedTracks = [...new Set([...this.selectedTracks, ...(tracks || []).map((t) => t.fileLocation)])];
+      }).catch((error) => {
         console.error("Error finding same cover tracks:", error);
-      }
+      });
     },
     selectAllSameCover() {
       this.sameCoverTracks.forEach((track) => {
