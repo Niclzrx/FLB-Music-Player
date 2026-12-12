@@ -250,6 +250,15 @@ export default {
   "tagEditor.chooseCover": "Escolher Capa",
   "tagEditor.searchError": "Falha na Busca de Capa",
   "tagEditor.searchErrorHint": "Não foi possível encontrar capa online",
+  "settings.searchTracksPlaceholder": "Buscar faixas...",
+  "settings.groupSameCovers": "Agrupar capas iguais",
+  "settings.showingCurrentCover": "Mostrando capa atual",
+  "settings.noCover": "Sem capa",
+  "settings.noCoverGroup": "Sem capa",
+  "settings.sameCoverGroup": "Mesma capa",
+  "settings.noTracksFound": "Nenhuma faixa encontrada",
+  "settings.sameCoverFound": "Faixas com mesma capa:",
+  "settings.selectAllSameCover": "Selecionar todas mesma capa",
 
   "tracks.empty": "😅 Nenhuma música encontrada",
   "tracks.emptyHint":

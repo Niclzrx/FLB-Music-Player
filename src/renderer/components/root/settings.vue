@@ -74,27 +74,98 @@
             </div>
           </div>
           <div v-if="repairMode === 'manual'" class="manualTracksWrapper mb10">
+            <div class="cover-filter-bar mb8">
+              <input
+                v-model="coverSearchQuery"
+                type="text"
+                :placeholder="t('settings.searchTracksPlaceholder')"
+                class="coverSearchInput"
+              />
+              <base-button
+                :text="t('settings.groupSameCovers')"
+                :small="true"
+                @click.native="groupBySameCover = !groupBySameCover"
+                :active="groupBySameCover"
+              />
+              <span class="coverFilterHint">{{ t('settings.showingCurrentCover') }}</span>
+            </div>
             <p class="text-small-0 mb5">{{ t('settings.repairTracksLabel') }}</p>
-            <div class="trackCheckboxList" style="max-height: 200px; overflow-y: auto; border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 8px;">
+            <div class="trackCheckboxList" style="max-height: 300px; overflow-y: auto; border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 8px;">
+              <div v-for="(group, gIdx) in groupedTracks" :key="gIdx" class="coverGroup">
+                <div v-if="groupBySameCover && group.label" class="coverGroupLabel">
+                  {{ group.label }}
+                </div>
+                <label
+                  v-for="track in group.tracks"
+                  :key="track.fileLocation"
+                  class="coverTrackRow"
+                  style="display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); cursor: pointer;"
+                >
+                  <input
+                    type="checkbox"
+                    :value="track.fileLocation"
+                    v-model="selectedTracks"
+                    style="accent-color: var(--accentColor); flex-shrink: 0;"
+                  />
+                  <img
+                    :src="
+                      track.albumArt ? toFileUrl(track.albumArt) : defaultCover
+                    "
+                    class="coverTrackThumb"
+                    :class="{ hasCover: !!track.albumArt }"
+                  />
+                  <div class="coverTrackInfo" style="flex: 1; min-width: 0;">
+                    <div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.85rem;">
+                      {{ track.defaultTitle || track.title || track.fileName }}
+                    </div>
+                    <div style="font-size: 0.7rem; opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                      {{ track.artist || 'unknown' }}
+                    </div>
+                  </div>
+                  <span v-if="!track.albumArt" class="noCoverBadge">{{ t('settings.noCover') }}</span>
+                  <base-icon
+                    v-if="track.albumArt"
+                    icon="copy"
+                    extra-class="findSameCoverIcon"
+                    @click.native.stop="findSameCoverTracks(track.albumArt)"
+                  />
+                </label>
+              </div>
+            </div>
+            <div v-if="filteredTracksCount === 0 && repairMode === 'manual'" class="emptyCoverList">
+              {{ t('settings.noTracksFound') }}
+            </div>
+          </div>
+          <div v-if="sameCoverTracks.length > 0" class="sameCoverResults mb10">
+            <p class="text-small-0 mb5">{{ t('settings.sameCoverFound') }} <span style="font-weight:600">{{ sameCoverTracks.length }}</span></p>
+            <div class="trackCheckboxList" style="max-height: 150px; overflow-y: auto; border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 8px; background: rgba(0,255,145,0.1);">
               <label
-                v-for="track in allTracks"
+                v-for="track in sameCoverTracks"
                 :key="track.fileLocation"
-                style="display: block; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); cursor: pointer; display: flex; align-items: center; gap: 8px;"
+                class="coverTrackRow"
+                style="display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); cursor: pointer;"
               >
                 <input
                   type="checkbox"
                   :value="track.fileLocation"
                   v-model="selectedTracks"
-                  style="accent-color: var(--accentColor);"
+                  style="accent-color: var(--accentColor); flex-shrink: 0;"
                 />
-                <span style="flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                  {{ track.defaultTitle || track.title || track.fileName }}
-                </span>
-                <span class="text-small-1" style="opacity: 0.6;">
-                  {{ track.artist || 'unknown' }}
-                </span>
+                <div style="flex: 1; min-width: 0;">
+                  <div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.85rem;">
+                    {{ track.defaultTitle || track.title || track.fileName }}
+                  </div>
+                  <div style="font-size: 0.7rem; opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    {{ track.artist || 'unknown' }}
+                  </div>
+                </div>
               </label>
             </div>
+            <base-button
+              :text="t('settings.selectAllSameCover')"
+              :small="true"
+              @click.native="selectAllSameCover"
+            />
           </div>
           <base-button
             :text="t('settings.repairCoversExecute')"
@@ -447,6 +518,9 @@ export default {
       feedbackType: "issue",
       repairMode: "force",
       selectedTracks: [],
+      coverSearchQuery: "",
+      groupBySameCover: false,
+      sameCoverTracks: [],
     };
   },
   computed: {
@@ -459,7 +533,64 @@ export default {
     allTracks() {
       return this.$store.state.TabsManager.tabsData.addedTracks || [];
     },
+    defaultCover() {
+      return require('@img/flbdefault-cover.png');
+    },
+    /**
+     * Agrupa faixas por capa igual quando groupBySameCover está ativo.
+     * Senão, retorna todas em um único grupo.
+     */
+    groupedTracks() {
+      const tracks = this.allTracks.filter((track) => {
+        const q = this.coverSearchQuery.toLowerCase().trim();
+        if (!q) return true;
+        const title = (track.defaultTitle || track.title || track.fileName || "").toLowerCase();
+        const artist = (track.artist || "").toLowerCase();
+        const album = (track.album || "").toLowerCase();
+        return title.includes(q) || artist.includes(q) || album.includes(q);
+      });
+
+      if (!this.groupBySameCover) {
+        return [{ label: "", tracks }];
+      }
+
+      // Agrupa por albumArt (capas iguais)
+      const groups = new Map();
+      for (const track of tracks) {
+        const key = track.albumArt || "__nocover__";
+        if (!groups.has(key)) {
+          groups.set(key, { label: key === "__nocover__" ? this.t('settings.noCoverGroup') : this.t('settings.sameCoverGroup'), tracks: [] });
+        }
+        groups.get(key).tracks.push(track);
+      }
+
+      // Ordena grupos: maior primeiro
+      return Array.from(groups.values()).sort((a, b) => b.tracks.length - a.tracks.length);
+    },
+    filteredTracksCount() {
+      return this.allTracks.filter((track) => {
+        const q = this.coverSearchQuery.toLowerCase().trim();
+        if (!q) return true;
+        const title = (track.defaultTitle || track.title || track.fileName || "").toLowerCase();
+        const artist = (track.artist || "").toLowerCase();
+        const album = (track.album || "").toLowerCase();
+        return title.includes(q) || artist.includes(q) || album.includes(q);
+      }).length;
+    },
   },
+  methods: {
+    ...mapMutations([
+      "setSettingValue",
+      "UIcontrollerToggleProperty",
+      "UIcontrollerSetPropertyValue",
+      "removeFolderTracks",
+      "pushNotification"
+    ]),
+    ...mapActions([
+      "generateArtistsData",
+      "generateAlbumsData",
+      "generateFoldersData",
+    ]),
   methods: {
     ...mapMutations([
       "setSettingValue",
@@ -497,6 +628,23 @@ export default {
         isPersistent: true,
       });
       sendMessageToNode("repairCoversCustom", payload);
+    },
+    async findSameCoverTracks(albumArt: string) {
+      try {
+        const tracks = await ipcRenderer.invoke("findTracksByCover", albumArt);
+        this.sameCoverTracks = tracks || [];
+        // Auto-seleciona todas as faixas com mesma capa
+        this.selectedTracks = [...new Set([...this.selectedTracks, ...tracks.map((t) => t.fileLocation)])];
+      } catch (error) {
+        console.error("Error finding same cover tracks:", error);
+      }
+    },
+    selectAllSameCover() {
+      this.sameCoverTracks.forEach((track) => {
+        if (!this.selectedTracks.includes(track.fileLocation)) {
+          this.selectedTracks.push(track.fileLocation);
+        }
+      });
     },
     removeFromScannedFolders(path) {
       console.log(path);
@@ -988,6 +1136,103 @@ export default {
   .grid3,
   .grid5 {
     gap: 8px !important;
+  }
+
+  /* Custom cover repair UI */
+  .cover-filter-bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 8px;
+    padding: 6px 10px;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+    flex-wrap: wrap;
+  }
+  .coverSearchInput {
+    flex: 1;
+    min-width: 150px;
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 6px;
+    padding: 6px 10px;
+    color: white;
+    font-size: 0.8rem;
+  }
+  .coverSearchInput::placeholder {
+    opacity: 0.6;
+  }
+  .coverFilterHint {
+    font-size: 0.7rem;
+    opacity: 0.6;
+    margin-left: auto;
+    white-space: nowrap;
+  }
+  .coverGroup {
+    margin-bottom: 8px;
+  }
+  .coverGroupLabel {
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 4px 8px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 6px;
+    margin-bottom: 4px;
+    border-left: 3px solid var(--accentColor);
+  }
+  .coverTrackRow {
+    background: transparent;
+    border-radius: 6px;
+    transition: background 0.2s;
+  }
+  .coverTrackRow:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .coverTrackThumb {
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+  .coverTrackThumb.hasCover {
+    border-color: #00ff91;
+  }
+  .coverTrackThumb:not(.hasCover) {
+    opacity: 0.5;
+  }
+  .noCoverBadge {
+    font-size: 0.65rem;
+    opacity: 0.5;
+    background: rgba(255, 255, 255, 0.1);
+    padding: 1px 6px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+  .emptyCoverList {
+    padding: 20px;
+    text-align: center;
+    opacity: 0.6;
+    font-size: 0.8rem;
+  }
+  .findSameCoverIcon {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    opacity: 0.5;
+    cursor: pointer;
+    margin-left: auto;
+  }
+  .findSameCoverIcon:hover {
+    opacity: 1;
+    color: var(--accentColor);
+  }
+  .sameCoverResults {
+    border: 1px solid rgba(0, 255, 145, 0.3);
+    border-radius: 10px;
+    padding: 10px;
+    background: rgba(0, 255, 145, 0.05);
   }
 }
 </style>

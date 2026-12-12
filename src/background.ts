@@ -788,6 +788,23 @@ ipcMain.handle("searchCoverOptions", async (e, track: TrackType) => {
   }
 });
 
+/**
+ * Retorna todas as faixas que compartilham a mesma capa (albumArt).
+ * Usado para agrupar/fazer pesquisa de músicas com capas iguais.
+ */
+ipcMain.handle("findTracksByCover", async (e, albumArt: string) => {
+  try {
+    const allTracks = fileTracker.getTracks;
+    if (!albumArt) {
+      return allTracks.filter((t) => !t.albumArt);
+    }
+    return allTracks.filter((t) => t.albumArt === albumArt);
+  } catch (error) {
+    console.error("Error finding tracks by cover:", error);
+    return [];
+  }
+});
+
 ipcMain.on("sendUsageStats", () => {
   usageTracker.sendUsageData();
   sendMessageToRenderer("userID", usageTracker.getUsageData.id);

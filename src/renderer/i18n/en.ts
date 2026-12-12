@@ -249,6 +249,15 @@ export default {
   "tagEditor.chooseCover": "Choose Cover Art",
   "tagEditor.searchError": "Cover Search Failed",
   "tagEditor.searchErrorHint": "Could not find cover art online",
+  "settings.searchTracksPlaceholder": "Search tracks...",
+  "settings.groupSameCovers": "Group same covers",
+  "settings.showingCurrentCover": "Showing current cover",
+  "settings.noCover": "No cover",
+  "settings.noCoverGroup": "No cover",
+  "settings.sameCoverGroup": "Same cover",
+  "settings.noTracksFound": "No tracks found",
+  "settings.sameCoverFound": "Tracks with same cover:",
+  "settings.selectAllSameCover": "Select all same cover",
 
   "tracks.empty": "😅 I did not Find any Tracks",
   "tracks.emptyHint":
