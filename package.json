@@ -1,15 +1,15 @@
 {
   "name": "flbmusic",
-  "version": "1.2.1",
+  "version": "2.0.0",
   "private": true,
-  "description": "A Beautiful and Feature Rich Music Player",
+  "description": "FLB Music Player by Niclzrx - A Beautiful and Feature Rich Music Player",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/FLB-Music/FLB-Music-Player.git"
   },
   "author": {
-    "name": "Just Patrick",
-    "email": "pntxall100@gmail.com"
+    "name": "Niclzrx",
+    "email": "niclzrx@gmail.com"
   },
   "main": "background.js",
   "scripts": {
@@ -20,7 +20,7 @@
     "android:apk": "npm run android:sync && node mobile/build-apk.mjs",
     "android:open": "cap open android",
     "push-update": "vue-cli-service electron:build -- -p always",
-    "deploy-steps": "git commit -am v1.2.1 && git tag v1.2.1 && git push --tags"
+    "deploy-steps": "git commit -am v1.3.0 && git tag v1.3.0 && git push --tags"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.0",
@@ -74,5 +74,8 @@
     "vue-eslint-parser": "7.7.2",
     "vue-template-compiler": "2.6.14",
     "webpackbar": "5.0.0-3"
+  },
+  "allowScripts": {
+    "electron@13.5.1": true
   }
 }

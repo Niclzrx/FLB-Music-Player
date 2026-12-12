@@ -180,7 +180,7 @@ export default {
   "settings.version": "App Version 📦",
   "settings.aboutThisVersion": "About this version",
   "settings.aboutThisVersionInfo":
-    "A personal version of FLB Music, developed and maintained by hirutortx, based on the original app by Patrick Waweru.",
+    "A personal version of FLB Music, developed and maintained by Niclzrx, based on the original app by Patrick Waweru.",
   "settings.email": "Email ✉️",
   "settings.notifications": "Notifications🔔",
   "settings.videoSupport": "Video Support 🎬",
@@ -194,6 +194,13 @@ export default {
   "settings.repairingCovers": "Repairing covers",
   "settings.repairingCoversHint":
     "Extracting the missing cover art, this can take a while",
+  "settings.repairCoversCustom": "Custom Cover Repair",
+  "settings.repairCoversCustomHint":
+    "Force re-extract every cover or pick specific tracks to search online.",
+  "settings.repairModeForce": "All tracks (force re-cover)",
+  "settings.repairModeManual": "Choose specific tracks",
+  "settings.repairTracksLabel": "Select tracks to repair",
+  "settings.repairCoversExecute": "Repair Covers",
 
   "player.info": "Info",
   "player.queue": "Queue",
@@ -239,6 +246,9 @@ export default {
   "tagEditor.albumLabel": "Album 🧊",
   "tagEditor.onlyMp3": "The Tag Editor Only Supports mp3 files",
   "tagEditor.onlyMp3Hint": "Support for other file types is coming",
+  "tagEditor.chooseCover": "Choose Cover Art",
+  "tagEditor.searchError": "Cover Search Failed",
+  "tagEditor.searchErrorHint": "Could not find cover art online",
 
   "tracks.empty": "😅 I did not Find any Tracks",
   "tracks.emptyHint":
@@ -427,4 +437,7 @@ export default {
   "notification.folderAlreadyAdded": "Folder already added",
   "notification.resettingApp": "Resetting FLB",
   "notification.clearingData": "Clearing all data",
+  "notification.repairingCoversForce": "Repairing all covers",
+  "notification.repairingCoversManual": "Repairing selected covers",
+  "notification.noTracksSelected": "No tracks selected",
 };

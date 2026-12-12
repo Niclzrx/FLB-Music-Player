@@ -27,6 +27,7 @@ import { ipcRenderer } from "@/platform/ipc";
 import { mapActions, mapMutations } from "vuex";
 import { removeDuplicates } from "@/shared-utils";
 import { sendMessageToNode } from "@/renderer/utils";
+import { initMediaSession } from "@/renderer/utils/mediaSession";
 
 export default {
   name: "IpcListener",
@@ -343,6 +344,37 @@ export default {
         this.seIstOnlineState(result);
       });
     }, 3000);
+
+    // MEDIA SESSION - compatibilidade com widgets de player do sistema
+    const mediaSession = initMediaSession();
+    if (mediaSession) {
+      const updateMediaMeta = () => {
+        const track = this.$store.state.PlaybackManger.playingTrackInfo.track;
+        mediaSession.updateMetadata(track);
+      };
+      updateMediaMeta();
+      this.$store.watch(
+        (state) => state.PlaybackManger.playingTrackInfo.track,
+        updateMediaMeta
+      );
+    }
+
+    window.addEventListener('media-session-play', () => {
+      const btn = document.querySelector('#toggle_play');
+      if (btn) btn.click();
+    });
+    window.addEventListener('media-session-pause', () => {
+      const btn = document.querySelector('#toggle_play');
+      if (btn) btn.click();
+    });
+    window.addEventListener('media-session-prev', () => {
+      const btn = document.querySelector('#skip_prev');
+      if (btn) btn.click();
+    });
+    window.addEventListener('media-session-next', () => {
+      const btn = document.querySelector('#skip_next');
+      if (btn) btn.click();
+    });
   },
 };
 </script>

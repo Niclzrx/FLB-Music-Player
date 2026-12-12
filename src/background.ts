@@ -45,7 +45,10 @@ import {
   isCoverArtUsable,
 } from "./main/core/coverArt";
 import { findSiblingCoverArt } from "./main/core/siblingCover";
-import { fetchOnlineCoverArt } from "./main/core/onlineCover";
+import {
+  fetchOnlineCoverArt,
+  searchOnlineCoverOptions,
+} from "./main/core/onlineCover";
 import { PartyServer, PartyQueueSnapshot } from "./main/modules/party/PartyServer";
 import { discoverPartyHost } from "./main/modules/party/partyDiscovery";
  
@@ -475,6 +478,85 @@ ipcMain.on("repairCovers", async () => {
 });
 
 /**
+ * Custom cover repair with two modes:
+ * - "force": re-extracts the cover of EVERY track (even ones that already
+ *   have a usable cover), trying embedded art, folder art and online search.
+ * - "manual": only re-extracts the cover of the tracks whose fileLocation
+ *   are listed in payload.tracks.
+ */
+ipcMain.on("repairCoversCustom", async (e, payload: { mode: "force" | "manual"; tracks?: string[] }) => {
+  const { mode, tracks: selectedTracks } = payload;
+
+  let tracksToProcess: TrackType[];
+  let notificationKey: string;
+  if (mode === "force") {
+    tracksToProcess = fileTracker.getTracks;
+    notificationKey = "notification.repairingCoversForce";
+    sendNotificationToRenderer(notificationKey, "", "normal");
+  } else {
+    if (!selectedTracks || !selectedTracks.length) {
+      sendNotificationToRenderer("notification.noTracksSelected", "", "warning");
+      return;
+    }
+    tracksToProcess = fileTracker.getTracks.filter((t) =>
+      selectedTracks.includes(t.fileLocation)
+    );
+    notificationKey = "notification.repairingCoversManual";
+    sendNotificationToRenderer(notificationKey, "", "normal");
+  }
+
+  const repairedTracks: TrackType[] = [];
+
+  for (const [index, track] of tracksToProcess.entries()) {
+    sendNotificationToRenderer(
+      notificationKey,
+      `${index + 1}/${tracksToProcess.length}`,
+      "normal",
+      true
+    );
+    if (!fs.existsSync(track.fileLocation)) continue;
+    try {
+      // Always re-extract from scratch (embedded + folder cover).
+      const newTrack = await createParsedTrack(track.fileLocation);
+      newTrack.dateAdded = track.dateAdded;
+
+      // If still no usable cover, try online search (Deezer).
+      if (!newTrack.albumArt || !isCoverArtUsable(newTrack.albumArt)) {
+        const onlineCover = await fetchOnlineCoverArt(newTrack);
+        if (onlineCover) {
+          newTrack.albumArt = onlineCover;
+        }
+      }
+
+      // If still nothing, borrow from a sibling track of the same album/artist.
+      if (!newTrack.albumArt || !isCoverArtUsable(newTrack.albumArt)) {
+        const siblingCover = findSiblingCoverArt(newTrack, fileTracker.getTracks);
+        if (siblingCover) {
+          newTrack.albumArt = siblingCover;
+        }
+      }
+
+      fileTracker.updateFile(newTrack, false);
+      repairedTracks.push(newTrack);
+    } catch (error) {
+      console.log("Could not repair cover of", track.fileLocation);
+      console.log(error);
+    }
+  }
+
+  sendMessageToRenderer("closeNotification", notificationKey);
+  await fileTracker.saveChanges();
+  win.webContents.send("coversRepaired", repairedTracks);
+  sendNotificationToRenderer(
+    "notification.coversRepaired",
+    "notification.coversRepairedCount",
+    "success",
+    false,
+    { count: repairedTracks.length }
+  );
+});
+
+/**
  * The lyrics are kept as files in the app data folder, the same way the
  * covers are. Every file starts with a line that says which track it belongs
  * to, the rest is plain text so the lyrics can be read and edited outside of
@@ -615,7 +697,25 @@ ipcMain.on("updateTags", async (e, payload) => {
     payload.tagChanges
   );
   if (isSuccess) {
-    const updatedTrack = await createParsedTrack(payload.track.fileLocation);
+    let updatedTrack: TrackType;
+    const extension = path.extname(payload.track.fileLocation).toLowerCase();
+    if (extension !== ".mp3") {
+      // Non-mp3: tags were not written to disk, so apply changes in-memory
+      // directly on the existing track object.
+      updatedTrack = { ...payload.track };
+      if (payload.tagChanges.title !== undefined)
+        updatedTrack.title = payload.tagChanges.title;
+      if (payload.tagChanges.artist !== undefined)
+        updatedTrack.artist = payload.tagChanges.artist;
+      if (payload.tagChanges.album !== undefined)
+        updatedTrack.album = payload.tagChanges.album;
+      updatedTrack.defaultTitle =
+        updatedTrack.title || updatedTrack.extractedTitle || updatedTrack.fileName;
+      updatedTrack.defaultArtist =
+        updatedTrack.artist || updatedTrack.extractedArtist;
+    } else {
+      updatedTrack = await createParsedTrack(payload.track.fileLocation);
+    }
     win.webContents.send("updatedTrack", updatedTrack);
     fileTracker.updateFile(updatedTrack);
     console.log("Updated Track 👇");
@@ -675,6 +775,16 @@ ipcMain.on("importCoverArt", async () => {
     }
   } else {
     return;
+  }
+});
+
+ipcMain.handle("searchCoverOptions", async (e, track: TrackType) => {
+  try {
+    const options = await searchOnlineCoverOptions(track);
+    return options;
+  } catch (error) {
+    console.error("Error searching cover options:", error);
+    return [];
   }
 });
 
@@ -742,6 +852,13 @@ ipcMain.on("partyPendingResolve", (e, payload) =>
 /** Used by a guest: finds the host with an open room on the LAN. */
 ipcMain.handle("partyDiscover", () => discoverPartyHost());
 
+/**
+ * Parses tracks in parallel batches to speed up library scanning.
+ * Each batch runs concurrently so the app does not wait for every single
+ * file before starting the next one.
+ */
+const PARSE_BATCH_SIZE = 8;
+
 async function getParsedTracks(folders: string[] = []) {
   let allTracks: string[] = [];
   const allParsedTracks: TrackType[] = [];
@@ -752,17 +869,23 @@ async function getParsedTracks(folders: string[] = []) {
   const alreadyParsed = new Set(
     fileTracker.getTracks.map((track) => track.fileLocation)
   );
-  for (const [index, track] of allTracks.entries()) {
-    sendNotificationToRenderer(
-      "notification.loadingSongs",
-      `${index + 1}/${allTracks.length}`,
-      "normal",
-      true
+  const tracksToParse = allTracks.filter((t) => !alreadyParsed.has(t));
+  let processed = 0;
+  for (let i = 0; i < tracksToParse.length; i += PARSE_BATCH_SIZE) {
+    const batch = tracksToParse.slice(i, i + PARSE_BATCH_SIZE);
+    const results = await Promise.all(
+      batch.map(async (track) => {
+        processed += 1;
+        sendNotificationToRenderer(
+          "notification.loadingSongs",
+          `${processed}/${allTracks.length}`,
+          "normal",
+          true
+        );
+        return createParsedTrack(track);
+      })
     );
-    if (!alreadyParsed.has(track)) {
-      const parsedTrack = await createParsedTrack(track);
-      allParsedTracks.push(parsedTrack);
-    }
+    allParsedTracks.push(...results);
   }
   sendMessageToRenderer("closeNotification", "notification.loadingSongs");
   // Tracks without an embedded picture borrow the cover of another track
@@ -783,6 +906,9 @@ export async function writeTags(
   tagChanges: TagChangesType,
   silent = false
 ) {
+  const extension = path.extname(filePath).toLowerCase();
+
+  // Handle embedded cover art download first (all formats)
   if (tagChanges.APIC && tagChanges.APIC.includes("http")) {
     console.log("downloading file");
     try {
@@ -800,8 +926,22 @@ export async function writeTags(
     console.log("Done downloading file");
     tagChanges.APIC = decodeURI(tagChanges.APIC);
   }
-  const isSuccessFull = NodeID3.update(tagChanges, filePath);
-  console.log(isSuccessFull);
+
+  let isSuccessFull = false;
+
+  // NodeID3 only writes ID3 tags (mp3). For other containers we update the
+  // in-app metadata only (the file on disk is not rewritten).
+  if (extension === ".mp3") {
+    const result = NodeID3.update(tagChanges, filePath);
+    isSuccessFull = result === true;
+    console.log("NodeID3 update result:", result);
+  } else {
+    // Non-mp3: cannot write tags to disk with the available libraries,
+    // but we can still report success so the UI updates the track data.
+    console.log("Tag write skipped for non-mp3 file:", filePath);
+    isSuccessFull = true;
+  }
+
   if (isSuccessFull && !silent) {
     sendNotificationToRenderer("Tags Successfully changed", "", "success");
   } else {

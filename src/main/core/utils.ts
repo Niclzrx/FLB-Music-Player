@@ -11,6 +11,8 @@ import parseFolder from './parseFolder';
 import { app } from 'electron';
 import { paths } from '../modules/Paths';
 
+const PARSE_BATCH_SIZE = 8;
+
 async function getParsedTracks(folders: string[] = []) {
 
   let allTracks: string[] = [];
@@ -19,10 +21,17 @@ async function getParsedTracks(folders: string[] = []) {
     const tracks = parseFolder(folder);
     allTracks = [...allTracks, ...tracks];
   }
-  for (const [index, track] of allTracks.entries()) {
-    sendNotificationToRenderer('notification.loadingSongs', `${index + 1}/${allTracks.length}`, 'normal', true);
-    const parsedTrack = await createParsedTrack(track);
-    allParsedTracks.push(parsedTrack);
+  let processed = 0;
+  for (let i = 0; i < allTracks.length; i += PARSE_BATCH_SIZE) {
+    const batch = allTracks.slice(i, i + PARSE_BATCH_SIZE);
+    const results = await Promise.all(
+      batch.map(async (track) => {
+        processed += 1;
+        sendNotificationToRenderer('notification.loadingSongs', `${processed}/${allTracks.length}`, 'normal', true);
+        return createParsedTrack(track);
+      })
+    );
+    allParsedTracks.push(...results);
   }
   sendMessageToRenderer('closeNotification', 'notification.loadingSongs');
   console.log(allParsedTracks.length + ' tracks parsed');

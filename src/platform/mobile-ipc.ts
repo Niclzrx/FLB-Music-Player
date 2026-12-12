@@ -130,6 +130,52 @@ export function setMobileMediaActionHandler(
   };
 }
 
+/**
+ * Solicita permissão para ignorar otimização de bateria no Android.
+ * Abre a tela de configurações do sistema para o usuário desativar a
+ * otimização de bateria do FLB Music, evitando que o app pare quando a
+ * tela se desliga.
+ */
+export async function requestIgnoreBatteryOptimizations(): Promise<boolean> {
+  // No Web/desktop não há o que fazer.
+  if (!(window as any).Android && !navigator.userAgent.includes('Android')) {
+    return false;
+  }
+  try {
+    // Tenta usar ponte Capacitor/Android se disponível.
+    const android = (window as any).Android;
+    if (android && typeof android.requestIgnoreBatteryOptimizations === 'function') {
+      return await android.requestIgnoreBatteryOptimizations();
+    }
+    // Fallback: abrir intent do sistema via location (requer Android WebView com suporte).
+    const intentUrl =
+      'intent://settings/android.intent.action.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS#Intent;package=com.android.settings;scheme=android-app;end';
+    window.location.href = intentUrl;
+    return true;
+  } catch (error) {
+    console.warn('Could not request battery optimization exemption:', error);
+    return false;
+  }
+}
+
+/**
+ * Verifica se o app está com otimização de bateria desativada.
+ * Retorna true quando não é Android ou quando a ponte nativa reporta que
+ * já está isento.
+ */
+export async function isIgnoringBatteryOptimizations(): Promise<boolean> {
+  if (!navigator.userAgent.includes('Android')) return true;
+  try {
+    const android = (window as any).Android;
+    if (android && typeof android.isIgnoringBatteryOptimizations === 'function') {
+      return await android.isIgnoringBatteryOptimizations();
+    }
+  } catch (error) {
+    console.warn('Could not check battery optimization status:', error);
+  }
+  return true;
+}
+
 function database(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
@@ -1261,6 +1307,8 @@ async function invoke(channel: string, payload?: any): Promise<any> {
     case "partyKickGuest": return PartyHost.kickGuest({ guestId: String(payload || "") });
     case "partyBlockGuest": return PartyHost.blockGuest({ guestId: String(payload || "") });
     case "partyUnblockGuest": return PartyHost.unblockGuest({ deviceToken: String(payload || "") });
+    case "requestIgnoreBatteryOptimizations": return requestIgnoreBatteryOptimizations();
+    case "isIgnoringBatteryOptimizations": return isIgnoringBatteryOptimizations();
     default: return undefined;
   }
 }
@@ -1309,4 +1357,6 @@ export async function mobileTrackBlob(fileLocation: string): Promise<Blob | null
     request.onerror = () => resolve(null);
   });
 }
+
+
 

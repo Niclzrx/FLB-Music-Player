@@ -51,6 +51,59 @@
           </div>
         </article>
         <article class="bg1">
+          <h4>{{ t('settings.repairCoversCustom') }}</h4>
+          <p class="text-small-0 mb10">{{ t('settings.repairCoversCustomHint') }}</p>
+          <div class="switchList">
+            <div
+              :class="[
+                repairMode === 'force' ? 'activeBtn' : '',
+                'switch bg1',
+              ]"
+              @click="repairMode = 'force'"
+            >
+              <p>{{ t('settings.repairModeForce') }}</p>
+            </div>
+            <div
+              :class="[
+                repairMode === 'manual' ? 'activeBtn' : '',
+                'switch bg1',
+              ]"
+              @click="repairMode = 'manual'"
+            >
+              <p>{{ t('settings.repairModeManual') }}</p>
+            </div>
+          </div>
+          <div v-if="repairMode === 'manual'" class="manualTracksWrapper mb10">
+            <p class="text-small-0 mb5">{{ t('settings.repairTracksLabel') }}</p>
+            <div class="trackCheckboxList" style="max-height: 200px; overflow-y: auto; border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 8px;">
+              <label
+                v-for="track in allTracks"
+                :key="track.fileLocation"
+                style="display: block; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); cursor: pointer; display: flex; align-items: center; gap: 8px;"
+              >
+                <input
+                  type="checkbox"
+                  :value="track.fileLocation"
+                  v-model="selectedTracks"
+                  style="accent-color: var(--accentColor);"
+                />
+                <span style="flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                  {{ track.defaultTitle || track.title || track.fileName }}
+                </span>
+                <span class="text-small-1" style="opacity: 0.6;">
+                  {{ track.artist || 'unknown' }}
+                </span>
+              </label>
+            </div>
+          </div>
+          <base-button
+            :text="t('settings.repairCoversExecute')"
+            :block="true"
+            :active="true"
+            @click.native="repairCoversCustom"
+          />
+        </article>
+        <article class="bg1">
           <div class="settingBox">
             <h4>{{ t('settings.defaultTab') }}</h4>
             <ul class="grid3 gap20">
@@ -341,8 +394,8 @@
               <p class="text-small-0">{{ t('settings.email') }}</p>
               <a
                 class="text-small-1"
-                href="mailto:hirutortx@gmail.com"
-                >hirutortx@gmail.com</a
+                href="mailto:niclzrx@gmail.com"
+                >niclzrx@gmail.com</a
               >
             </div>
           </div>
@@ -392,6 +445,8 @@ export default {
         "#FF8A66",
       ],
       feedbackType: "issue",
+      repairMode: "force",
+      selectedTracks: [],
     };
   },
   computed: {
@@ -400,6 +455,9 @@ export default {
     },
     showFeedbackWidget() {
       return this.$store.state.UIController.UIProperties.showFeedbackWidget;
+    },
+    allTracks() {
+      return this.$store.state.TabsManager.tabsData.addedTracks || [];
     },
   },
   methods: {
@@ -426,6 +484,19 @@ export default {
         isPersistent: true,
       });
       sendMessageToNode("repairCovers", "");
+    },
+    repairCoversCustom() {
+      const payload = {
+        mode: this.repairMode,
+        tracks: this.repairMode === "manual" ? this.selectedTracks : undefined,
+      };
+      this.pushNotification({
+        title: this.t('settings.repairCoversCustom'),
+        subTitle: this.t('settings.repairingCoversHint'),
+        type: "normal",
+        isPersistent: true,
+      });
+      sendMessageToNode("repairCoversCustom", payload);
     },
     removeFromScannedFolders(path) {
       console.log(path);
@@ -462,8 +533,6 @@ export default {
         property: "videoSupport",
         newValue: !this.settings.videoSupport,
       });
-      console.log(this.settings.videoSupport);
-      sendMessageToNode("toggleVideoSupport");
     },
     toggleVolumeBoost() {
       this.setSettingValue({

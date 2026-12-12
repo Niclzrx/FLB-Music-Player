@@ -3,6 +3,14 @@
   "appName": "FLB Music",
   "webDir": "mobile/www",
   "android": {
-    "allowMixedContent": true
+    "allowMixedContent": true,
+    "permissions": [
+      "INTERNET",
+      "ACCESS_NETWORK_STATE",
+      "WAKE_LOCK",
+      "FOREGROUND_SERVICE",
+      "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+      "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
+    ]
   }
 }

@@ -13,17 +13,50 @@
       <div class="tag flex-col center-a">
         <img
           id="coverArtTag"
-          :src="targetTrack.albumArt ? toFileUrl(targetTrack.albumArt) : defaultCover"
+          :src="
+            selectedCoverUrl
+              ? selectedCoverUrl
+              : targetTrack.albumArt
+                ? toFileUrl(targetTrack.albumArt)
+                : defaultCover
+          "
+          @click.native="toggleCoverPicker"
         />
-        <p v-if="!targetTrack.albumArt" style="margin-top: 10px">
+        <p v-if="!targetTrack.albumArt && !selectedCoverUrl" style="margin-top: 10px">
           {{ t('tagEditor.noAlbumArt') }}
         </p>
         <div class="grid2 gap10">
           <base-button :text="t('tagEditor.importPicture')" @click.native="importCover" />
           <base-button
             :text="t('tagEditor.searchOnline')"
-            @click.native="UIcontrollerToggleProperty('showImageSearcher')"
+            @click.native="searchOnlineCovers"
           />
+        </div>
+
+        <!-- Pré-visualização das capas encontradas online -->
+        <div v-if="coverOptions.length" class="cover-options">
+          <p class="cover-options-title">{{ t('tagEditor.chooseCover') }}</p>
+          <div class="cover-options-list">
+            <div
+              v-for="(opt, idx) in coverOptions"
+              :key="idx"
+              class="cover-option"
+              :class="{ selected: selectedCoverIdx === idx }"
+              @click.native="selectCoverOption(idx, opt.url)"
+            >
+              <img :src="opt.url" class="cover-option-thumb" />
+              <div class="cover-option-info">
+                <p class="cover-option-title">{{ opt.title || 'unknown' }}</p>
+                <p class="cover-option-artist">{{ opt.artist || 'unknown' }}</p>
+                <p class="cover-option-album">{{ opt.album || 'unknown' }}</p>
+              </div>
+              <base-icon
+                v-if="selectedCoverIdx === idx"
+                icon="check"
+                class="cover-option-check"
+              />
+            </div>
+          </div>
         </div>
       </div>
       <div class="tag bg1">
@@ -101,6 +134,8 @@ export default {
       defaultCover,
       possibleAlbumArt: [],
       selectedCover: '',
+      selectedCoverUrl: '',
+      selectedCoverIdx: -1,
       isOnline: false,
       newTitle: '',
       newAlbum: '',
@@ -112,7 +147,9 @@ export default {
       query: '',
       cover: '',
       searchAlbumArt: false,
-      searching: false
+      searching: false,
+      coverOptions: [],
+      searchingCovers: false,
     };
   },
   computed: {
@@ -125,6 +162,41 @@ export default {
     importCover() {
       ipcRenderer.send('importCoverArt');
     },
+    toggleCoverPicker() {
+      // Se já tem opções, fecha; se não, busca
+      if (this.coverOptions.length) {
+        this.coverOptions = [];
+        this.selectedCoverIdx = -1;
+        this.selectedCoverUrl = '';
+      } else {
+        this.searchOnlineCovers();
+      }
+    },
+    async searchOnlineCovers() {
+      if (!this.targetTrack) return;
+      this.searchingCovers = true;
+      try {
+        const options = await ipcRenderer.invoke('searchCoverOptions', this.targetTrack);
+        this.coverOptions = options || [];
+        if (this.coverOptions.length > 0) {
+          this.selectCoverOption(0, this.coverOptions[0].url);
+        }
+      } catch (error) {
+        console.error('Error searching covers:', error);
+        this.pushNotification({
+          title: this.t('tagEditor.searchError'),
+          subTitle: this.t('tagEditor.searchErrorHint'),
+          type: 'danger',
+        });
+      } finally {
+        this.searchingCovers = false;
+      }
+    },
+    selectCoverOption(idx, url) {
+      this.selectedCoverIdx = idx;
+      this.selectedCoverUrl = url;
+      document.querySelector('#coverArtTag').src = url;
+    },
     saveChanges() {
       const newAlbumArt = document.querySelector('#coverArtTag');
       let newAlbumArtSrc;
@@ -133,7 +205,11 @@ export default {
         localStorage.setItem('importedAlbumArt', newAlbumArtSrc);
       }
       if (newAlbumArt.src.includes('http')) {
-        newAlbumArtSrc = this.urlAlbumArt;
+        newAlbumArtSrc = this.selectedCoverUrl || this.urlAlbumArt;
+      }
+      if (newAlbumArt.src && !newAlbumArt.src.includes('http') && !newAlbumArt.src.includes('file://')) {
+        // Usar a URL selecionada da capa online
+        newAlbumArtSrc = this.selectedCoverUrl;
       }
       console.log(newAlbumArtSrc);
       const tags = {};
@@ -161,28 +237,24 @@ export default {
     }
   },
   created() {
-    const fileType = this.targetTrack.fileLocation
-      .split('.')
-      .pop()
-      .toLowerCase();
-    if (fileType !== 'mp3') {
-      this.pushNotification({
-        title: this.t('tagEditor.onlyMp3'),
-        subTitle: this.t('tagEditor.onlyMp3Hint'),
-        type: 'warning',
-        isPersistent: true
-      });
-      this.UIcontrollerToggleProperty('showTagEditor');
-    }
+    // Tag editing is supported for all taggable formats (music-metadata reads
+    // them all). Writing is done via NodeID3 for mp3 and in-app only for
+    // other containers.
   },
   mounted() {
     ipcRenderer.on('importedCoverArt', (e, payload) => {
       document.querySelector('#coverArtTag').src = toFileUrl(payload);
       this.importedAlbumArt = payload;
+      this.selectedCoverUrl = '';
+      this.selectedCoverIdx = -1;
+      this.coverOptions = [];
     });
     ipcRenderer.on('urlImage', (e, payload) => {
       document.querySelector('#coverArtTag').src = payload;
       this.urlAlbumArt = payload;
+      this.selectedCoverUrl = '';
+      this.selectedCoverIdx = -1;
+      this.coverOptions = [];
     });
     window.addEventListener('online', () => {
       this.isOnline = true;
@@ -202,7 +274,7 @@ export default {
   position: fixed;
   border-radius: 20px;
   z-index: 50;
-  width: 240px;
+  width: 320px;
   color: white;
 
   p {
@@ -211,9 +283,16 @@ export default {
   }
   #coverArtTag {
     width: 100px;
+    height: 100px;
     margin-bottom: 5px;
     border-radius: 15px;
     transform: translateX(50%);
+    object-fit: cover;
+    cursor: pointer;
+    border: 2px solid rgba(255,255,255,0.2);
+  }
+  #coverArtTag:hover {
+    border-color: var(--accentColor);
   }
   .tag {
     padding: 10px;
@@ -223,7 +302,81 @@ export default {
       width: 95%;
     }
   }
-
+  .cover-options {
+    margin-top: 10px;
+    padding: 8px;
+    background: rgba(255,255,255,0.05);
+    border-radius: 12px;
+  }
+  .cover-options-title {
+    font-size: 0.75rem;
+    margin-bottom: 6px;
+    opacity: 0.8;
+  }
+  .cover-options-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+  .cover-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px;
+    border-radius: 8px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.2s ease;
+  }
+  .cover-option:hover {
+    background: rgba(255,255,255,0.08);
+    border-color: rgba(255,255,255,0.2);
+  }
+  .cover-option.selected {
+    background: var(--accentColor);
+    border-color: var(--accentColor);
+  }
+  .cover-option-thumb {
+    width: 48px;
+    height: 48px;
+    border-radius: 6px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+  .cover-option-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .cover-option-title {
+    font-size: 0.75rem;
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cover-option-artist {
+    font-size: 0.65rem;
+    margin: 1px 0;
+    opacity: 0.7;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cover-option-album {
+    font-size: 0.65rem;
+    margin: 0;
+    opacity: 0.6;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cover-option-check {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+  }
   .bt {
     padding: 5px;
     margin-bottom: 10px;
@@ -241,4 +394,5 @@ export default {
     border-radius: 12px;
   }
 }
+
 </style>

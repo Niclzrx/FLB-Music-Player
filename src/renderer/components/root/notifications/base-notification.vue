@@ -33,6 +33,7 @@
     <base-icon
       class="closeNotification"
       icon="x"
+      @click.stop="dismissNotification"
     />
   </div>
 </template>

@@ -1,8 +1,5 @@
 <template>
-  <div
-    v-if="!playingTrack.fileName.match(/mp4|mkv/)"
-    class="TrackInfo"
-  >
+  <div class="TrackInfo">
     <div
       class="tag"
       style="display: flex; align-items: center; justify-content: center"

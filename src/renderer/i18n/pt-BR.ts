@@ -180,7 +180,7 @@ export default {
   "settings.version": "Versão do App 📦",
   "settings.aboutThisVersion": "Sobre esta versão",
   "settings.aboutThisVersionInfo":
-    "Uma versão pessoal do FLB Music, desenvolvida e mantida pelo hirutortx, baseada no aplicativo original de Patrick Waweru.",
+    "Uma versão pessoal do FLB Music, desenvolvida e mantida por Niclzrx, baseada no aplicativo original de Patrick Waweru.",
   "settings.email": "Email ✉️",
   "settings.notifications": "Notificações🔔",
   "settings.videoSupport": "Suporte a Vídeo 🎬",
@@ -195,6 +195,13 @@ export default {
   "settings.repairingCovers": "Reparando capas",
   "settings.repairingCoversHint":
     "Extraindo as capas que faltam, isso pode demorar um pouco",
+  "settings.repairCoversCustom": "Reparo Personalizado de Capas",
+  "settings.repairCoversCustomHint":
+    "Forçar re-extração de todas as capas ou escolher faixas específicas para buscar online.",
+  "settings.repairModeForce": "Todas as faixas (forçar re-capa)",
+  "settings.repairModeManual": "Escolher faixas específicas",
+  "settings.repairTracksLabel": "Selecionar faixas para reparar",
+  "settings.repairCoversExecute": "Reparar Capas",
 
   "player.info": "Info",
   "player.queue": "Fila",
@@ -240,6 +247,9 @@ export default {
   "tagEditor.albumLabel": "Álbum 🧊",
   "tagEditor.onlyMp3": "O Editor de Tags só suporta arquivos mp3",
   "tagEditor.onlyMp3Hint": "Suporte aos outros formatos está chegando",
+  "tagEditor.chooseCover": "Escolher Capa",
+  "tagEditor.searchError": "Falha na Busca de Capa",
+  "tagEditor.searchErrorHint": "Não foi possível encontrar capa online",
 
   "tracks.empty": "😅 Nenhuma música encontrada",
   "tracks.emptyHint":
@@ -428,4 +438,7 @@ export default {
   "notification.folderAlreadyAdded": "Pasta já adicionada",
   "notification.resettingApp": "Redefinindo o FLB",
   "notification.clearingData": "Limpando todos os dados",
+  "notification.repairingCoversForce": "Reparando todas as capas",
+  "notification.repairingCoversManual": "Reparando capas selecionadas",
+  "notification.noTracksSelected": "Nenhuma faixa selecionada",
 };

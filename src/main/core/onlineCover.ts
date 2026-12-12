@@ -17,10 +17,17 @@ interface WantedInfo {
   title: string;
 }
 
+interface CoverOption {
+  url: string;
+  title: string;
+  artist: string;
+  album: string;
+  score: number;
+}
+
 /**
- * Rates how well a search result fits the track. The album of a search
- * result does not always carry the artist, the artist of the track itself is
- * used as well.
+ * Rates how well a search result fits the track. Prioriza correspondência
+ * exata de artista e título para evitar trazer música de outro artista.
  */
 function scoreResult(item: any, wanted: WantedInfo): number {
   if (!item || !item.album) return 0;
@@ -40,25 +47,28 @@ function scoreResult(item: any, wanted: WantedInfo): number {
   }
 
   if (wanted.artist) {
-    if (artistName === wanted.artist) score += 3;
+    // Correspondência exata de artista vale muito para evitar erro de artista
+    if (artistName === wanted.artist) score += 6;
     else if (artistName && (artistName.includes(wanted.artist) || wanted.artist.includes(artistName))) {
-      score += 1;
+      score += 3;
     }
   }
 
   if (wanted.title) {
+    if (trackTitle === wanted.title) score += 6;
+    else if (trackTitle.includes(wanted.title) || wanted.title.includes(trackTitle)) {
+      score += 3;
+    }
     if (albumName === wanted.title) score += 3;
     else if (albumName.includes(wanted.title) || wanted.title.includes(albumName)) {
       score += 1;
     }
-    if (trackTitle === wanted.title) score += 2;
-    else if (trackTitle.includes(wanted.title)) score += 2;
   }
 
   return score;
 }
 
-function pickResult(results: any[], wanted: WantedInfo): any | null {
+function pickBestResult(results: any[], wanted: WantedInfo): any | null {
   let best: any = null;
   let bestScore = 0;
 
@@ -70,21 +80,19 @@ function pickResult(results: any[], wanted: WantedInfo): any | null {
     }
   }
 
-  if (best && bestScore >= 2) return best;
+  // Exigir score mínimo mais alto para evitar correspondências erradas
+  if (best && bestScore >= 5) return best;
 
-  // Without any information to match against we take the first result that
-  // has an album
-  if (!wanted.album && !wanted.artist && !wanted.title) {
-    return results.find((item: any) => !!item.album) || null;
-  }
   return null;
 }
 
 /**
- * Searches the cover art of a track online. Used for the tracks that do not
- * carry any embedded picture.
+ * Busca múltiplas opções de capa online para o usuário escolher com prévia.
+ * Retorna até 5 opções ordenadas por relevância.
  */
-export async function fetchOnlineCoverArt(track: TrackType): Promise<string> {
+export async function searchOnlineCoverOptions(
+  track: TrackType
+): Promise<CoverOption[]> {
   const clean = (value: string) => {
     const trimmed = (value || "").trim();
     return trimmed.toLowerCase() === "unknown" ? "" : trimmed;
@@ -92,7 +100,8 @@ export async function fetchOnlineCoverArt(track: TrackType): Promise<string> {
 
   const artist = clean(track.artist || "");
   const album = clean(track.album || "");
-  const title = clean(track.defaultTitle || "");
+  const title = clean(track.defaultTitle || track.title || "");
+
   // "Bring Me To Life (Official Video) ft. Paul McCoy" -> "Bring Me To Life"
   const simpleTitle = title
     .replace(/\([^)]*\)/g, " ")
@@ -100,12 +109,6 @@ export async function fetchOnlineCoverArt(track: TrackType): Promise<string> {
     .replace(/\b(feat|ft|featuring)\.?\s.*$/i, " ")
     .replace(/\s+/g, " ")
     .trim();
-  // Some files carry the whole file name as the title, the interesting part
-  // of it is often one of its parts
-  const titleParts = simpleTitle
-    .split(/\s+-\s+|\s+–\s+/)
-    .map((part) => part.trim())
-    .filter((part) => part.split(" ").length >= 2);
 
   const wanted: WantedInfo = {
     album: normalize(album),
@@ -113,14 +116,11 @@ export async function fetchOnlineCoverArt(track: TrackType): Promise<string> {
     title: normalize(simpleTitle || title),
   };
 
-  // The artist field regularly holds more than one artist
   const artistParts = artist
     .split(/,|&|\bfeat\.?\b|\bft\.?\b|\bwith\b|\bx\b/i)
     .map((part) => part.trim())
     .filter((part) => part && part !== "unknown");
 
-  // Every search knows which title it is looking for, the title of a file
-  // that carries the whole file name is split into its parts
   const searches: { query: string; title: string }[] = [];
   for (const part of artistParts) {
     if (album) {
@@ -136,14 +136,11 @@ export async function fetchOnlineCoverArt(track: TrackType): Promise<string> {
   if (simpleTitle) {
     searches.push({ query: simpleTitle, title: normalize(simpleTitle) });
   }
-  for (const part of titleParts) {
-    if (part !== simpleTitle) {
-      searches.push({ query: part, title: normalize(part) });
-    }
-  }
   if (title && title !== simpleTitle) {
     searches.push({ query: title, title: wanted.title });
   }
+
+  const optionsMap = new Map<string, CoverOption>();
 
   for (const search of searches) {
     const query = search.query;
@@ -156,27 +153,56 @@ export async function fetchOnlineCoverArt(track: TrackType): Promise<string> {
         response.data && response.data.data ? response.data.data : [];
       if (!results.length) continue;
 
-      const match = pickResult(results, { ...wanted, title: search.title });
-      if (!match || !match.album) continue;
+      for (const item of results) {
+        const match = pickBestResult([item], { ...wanted, title: search.title });
+        if (!match || !match.album) continue;
 
-      const coverUrl = match.album.cover_xl || match.album.cover_big;
-      if (!coverUrl) continue;
+        const coverUrl = match.album.cover_xl || match.album.cover_big;
+        if (!coverUrl) continue;
 
-      const imageResponse = await axios.get(coverUrl, {
-        responseType: "arraybuffer",
-        timeout: 15000,
-      });
-      const imageBuffer = Buffer.from(imageResponse.data);
-      if (detectImageFormat(imageBuffer) === "unknown") {
-        console.log("The downloaded cover is not a valid image");
-        continue;
+        const score = scoreResult(item, { ...wanted, title: search.title });
+        const key = coverUrl;
+        if (!optionsMap.has(key) || score > optionsMap.get(key)!.score) {
+          optionsMap.set(key, {
+            url: coverUrl,
+            title: match.title || "",
+            artist: match.artist ? match.artist.name : "",
+            album: match.album.title || "",
+            score,
+          });
+        }
       }
-      return await writeCoverArt(track.fileLocation, imageBuffer);
     } catch (error) {
-      console.log("Could not fetch the cover art of", track.fileLocation);
-      console.log(error.message);
+      console.log("Could not search cover art for", query, error.message);
     }
   }
 
-  return "";
+  const options = Array.from(optionsMap.values()).sort((a, b) => b.score - a.score);
+  return options.slice(0, 5);
+}
+
+/**
+ * Searches the cover art of a track online. Used for the tracks that do not
+ * carry any embedded picture. (kept for backward compatibility)
+ */
+export async function fetchOnlineCoverArt(track: TrackType): Promise<string> {
+  const options = await searchOnlineCoverOptions(track);
+  if (!options.length) return "";
+
+  const best = options[0];
+  try {
+    const imageResponse = await axios.get(best.url, {
+      responseType: "arraybuffer",
+      timeout: 15000,
+    });
+    const imageBuffer = Buffer.from(imageResponse.data);
+    if (detectImageFormat(imageBuffer) === "unknown") {
+      console.log("The downloaded cover is not a valid image");
+      return "";
+    }
+    return await writeCoverArt(track.fileLocation, imageBuffer);
+  } catch (error) {
+    console.log("Could not fetch the cover art of", track.fileLocation);
+    return "";
+  }
 }
