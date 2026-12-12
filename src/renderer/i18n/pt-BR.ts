@@ -259,6 +259,7 @@ export default {
   "settings.noTracksFound": "Nenhuma faixa encontrada",
   "settings.sameCoverFound": "Faixas com mesma capa:",
   "settings.selectAllSameCover": "Selecionar todas mesma capa",
+  "settings.repairModeDifferent": "Capa diferente por faixa (busca online)",
 
   "tracks.empty": "😅 Nenhuma música encontrada",
   "tracks.emptyHint":
@@ -449,5 +450,6 @@ export default {
   "notification.clearingData": "Limpando todos os dados",
   "notification.repairingCoversForce": "Reparando todas as capas",
   "notification.repairingCoversManual": "Reparando capas selecionadas",
+  "notification.repairingCoversDifferent": "Buscando capa diferente por faixa",
   "notification.noTracksSelected": "Nenhuma faixa selecionada",
 };

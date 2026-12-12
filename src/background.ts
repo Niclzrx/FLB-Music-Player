@@ -47,6 +47,7 @@ import {
 import { findSiblingCoverArt } from "./main/core/siblingCover";
 import {
   fetchOnlineCoverArt,
+  fetchOnlineCoverArtByTitleArtist,
   searchOnlineCoverOptions,
 } from "./main/core/onlineCover";
 import { PartyServer, PartyQueueSnapshot } from "./main/modules/party/PartyServer";
@@ -478,13 +479,16 @@ ipcMain.on("repairCovers", async () => {
 });
 
 /**
- * Custom cover repair with two modes:
+ * Custom cover repair with three modes:
  * - "force": re-extracts the cover of EVERY track (even ones that already
  *   have a usable cover), trying embedded art, folder art and online search.
  * - "manual": only re-extracts the cover of the tracks whose fileLocation
  *   are listed in payload.tracks.
+ * - "forceDifferent": skips embedded art and forces an online search for
+ *   each track so tracks that shared the same wrong cover get different,
+ *   correct covers searched by title+artist.
  */
-ipcMain.on("repairCoversCustom", async (e, payload: { mode: "force" | "manual"; tracks?: string[] }) => {
+ipcMain.on("repairCoversCustom", async (e, payload: { mode: "force" | "manual" | "forceDifferent"; tracks?: string[] }) => {
   const { mode, tracks: selectedTracks } = payload;
 
   let tracksToProcess: TrackType[];
@@ -492,6 +496,10 @@ ipcMain.on("repairCoversCustom", async (e, payload: { mode: "force" | "manual"; 
   if (mode === "force") {
     tracksToProcess = fileTracker.getTracks;
     notificationKey = "notification.repairingCoversForce";
+    sendNotificationToRenderer(notificationKey, "", "normal");
+  } else if (mode === "forceDifferent") {
+    tracksToProcess = fileTracker.getTracks;
+    notificationKey = "notification.repairingCoversDifferent";
     sendNotificationToRenderer(notificationKey, "", "normal");
   } else {
     if (!selectedTracks || !selectedTracks.length) {
@@ -516,23 +524,38 @@ ipcMain.on("repairCoversCustom", async (e, payload: { mode: "force" | "manual"; 
     );
     if (!fs.existsSync(track.fileLocation)) continue;
     try {
-      // Always re-extract from scratch (embedded + folder cover).
-      const newTrack = await createParsedTrack(track.fileLocation);
-      newTrack.dateAdded = track.dateAdded;
+      let newTrack: TrackType;
 
-      // If still no usable cover, try online search (Deezer).
-      if (!newTrack.albumArt || !isCoverArtUsable(newTrack.albumArt)) {
-        const onlineCover = await fetchOnlineCoverArt(newTrack);
+      if (mode === "forceDifferent") {
+        // Skip embedded/folder art. Force online search by title+artist so
+        // each track gets its own correct cover instead of copying the same
+        // wrong cover from another file.
+        newTrack = { ...track };
+        newTrack.albumArt = "";
+        const onlineCover = await fetchOnlineCoverArtByTitleArtist(newTrack);
         if (onlineCover) {
           newTrack.albumArt = onlineCover;
         }
-      }
+        newTrack.dateAdded = track.dateAdded;
+      } else {
+        // Always re-extract from scratch (embedded + folder cover).
+        newTrack = await createParsedTrack(track.fileLocation);
+        newTrack.dateAdded = track.dateAdded;
 
-      // If still nothing, borrow from a sibling track of the same album/artist.
-      if (!newTrack.albumArt || !isCoverArtUsable(newTrack.albumArt)) {
-        const siblingCover = findSiblingCoverArt(newTrack, fileTracker.getTracks);
-        if (siblingCover) {
-          newTrack.albumArt = siblingCover;
+        // If still no usable cover, try online search (Deezer).
+        if (!newTrack.albumArt || !isCoverArtUsable(newTrack.albumArt)) {
+          const onlineCover = await fetchOnlineCoverArt(newTrack);
+          if (onlineCover) {
+            newTrack.albumArt = onlineCover;
+          }
+        }
+
+        // If still nothing, borrow from a sibling track of the same album/artist.
+        if (!newTrack.albumArt || !isCoverArtUsable(newTrack.albumArt)) {
+          const siblingCover = findSiblingCoverArt(newTrack, fileTracker.getTracks);
+          if (siblingCover) {
+            newTrack.albumArt = siblingCover;
+          }
         }
       }
 

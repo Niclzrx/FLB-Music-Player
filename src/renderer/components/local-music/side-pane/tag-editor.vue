@@ -282,14 +282,14 @@ export default {
     margin-bottom: 5px;
   }
   #coverArtTag {
-    width: 100px;
-    height: 100px;
-    margin-bottom: 5px;
-    border-radius: 15px;
-    transform: translateX(50%);
+    width: 80px;
+    height: 80px;
+    margin: 0 auto 8px auto;
+    border-radius: 12px;
     object-fit: cover;
     cursor: pointer;
     border: 2px solid rgba(255,255,255,0.2);
+    display: block;
   }
   #coverArtTag:hover {
     border-color: var(--accentColor);

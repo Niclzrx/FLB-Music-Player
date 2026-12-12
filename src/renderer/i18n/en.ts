@@ -258,6 +258,7 @@ export default {
   "settings.noTracksFound": "No tracks found",
   "settings.sameCoverFound": "Tracks with same cover:",
   "settings.selectAllSameCover": "Select all same cover",
+  "settings.repairModeDifferent": "Different cover per track (online search)",
 
   "tracks.empty": "😅 I did not Find any Tracks",
   "tracks.emptyHint":
@@ -448,5 +449,6 @@ export default {
   "notification.clearingData": "Clearing all data",
   "notification.repairingCoversForce": "Repairing all covers",
   "notification.repairingCoversManual": "Repairing selected covers",
+  "notification.repairingCoversDifferent": "Searching different cover per track",
   "notification.noTracksSelected": "No tracks selected",
 };

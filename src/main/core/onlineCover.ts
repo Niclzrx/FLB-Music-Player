@@ -206,3 +206,95 @@ export async function fetchOnlineCoverArt(track: TrackType): Promise<string> {
     return "";
   }
 }
+
+/**
+ * Busca capa online especificamente por título+artista, ignorando qualquer
+ * capa embutida. Usado quando o usuário quer capas DIFERENTES para faixas
+ * que compartilhavam a mesma capa errada.
+ * O scoring é mais rígido: exige correspondência de artista e título para
+ * evitar trazer música de outro artista.
+ */
+export async function fetchOnlineCoverArtByTitleArtist(track: TrackType): Promise<string> {
+  const clean = (value: string) => {
+    const trimmed = (value || "").trim();
+    return trimmed.toLowerCase() === "unknown" ? "" : trimmed;
+  };
+
+  const artist = clean(track.artist || track.defaultArtist || "");
+  const title = clean(track.defaultTitle || track.title || track.fileName || "");
+
+  if (!artist && !title) return "";
+
+  // Construir query direta: "artista título"
+  const query = `${artist} ${title}`.trim();
+
+  try {
+    const response = await axios.get(
+      `https://api.deezer.com/search?q=${encodeURIComponent(query)}`,
+      { timeout: 10000 }
+    );
+    const results =
+      response.data && response.data.data ? response.data.data : [];
+    if (!results.length) return "";
+
+    const wantedArtist = normalize(artist);
+    const wantedTitle = normalize(title);
+
+    let bestMatch: any = null;
+    let bestScore = 0;
+
+    for (const item of results) {
+      if (!item || !item.album) continue;
+
+      const itemArtist = normalize(
+        item.artist ? item.artist.name : item.album.artist ? item.album.artist.name : ""
+      );
+      const itemTitle = normalize(item.title);
+      const itemAlbum = normalize(item.album.title);
+
+      let score = 0;
+
+      // Artista exato vale muito
+      if (wantedArtist && itemArtist === wantedArtist) score += 8;
+      else if (wantedArtist && itemArtist && (itemArtist.includes(wantedArtist) || wantedArtist.includes(itemArtist))) {
+        score += 4;
+      }
+
+      // Título exato vale muito
+      if (wantedTitle && itemTitle === wantedTitle) score += 8;
+      else if (wantedTitle && itemTitle && (itemTitle.includes(wantedTitle) || wantedTitle.includes(itemTitle))) {
+        score += 4;
+      }
+
+      // Álbum também conta se houver
+      if (score >= 12) {
+        // Muito provável que seja a música certa
+        bestMatch = item;
+        bestScore = score;
+        break;
+      } else if (score > bestScore && score >= 8) {
+        bestMatch = item;
+        bestScore = score;
+      }
+    }
+
+    if (!bestMatch || bestScore < 8) return "";
+
+    const coverUrl = bestMatch.album.cover_xl || bestMatch.album.cover_big;
+    if (!coverUrl) return "";
+
+    const imageResponse = await axios.get(coverUrl, {
+      responseType: "arraybuffer",
+      timeout: 15000,
+    });
+    const imageBuffer = Buffer.from(imageResponse.data);
+    if (detectImageFormat(imageBuffer) === "unknown") {
+      console.log("The downloaded cover is not a valid image");
+      return "";
+    }
+    return await writeCoverArt(track.fileLocation, imageBuffer);
+  } catch (error) {
+    console.log("Could not fetch cover by title+artist for", track.fileLocation);
+    return "";
+  }
+}

@@ -72,6 +72,15 @@
             >
               <p>{{ t('settings.repairModeManual') }}</p>
             </div>
+            <div
+              :class="[
+                repairMode === 'forceDifferent' ? 'activeBtn' : '',
+                'switch bg1',
+              ]"
+              @click="repairMode = 'forceDifferent'"
+            >
+              <p>{{ t('settings.repairModeDifferent') }}</p>
+            </div>
           </div>
           <div v-if="repairMode === 'manual'" class="manualTracksWrapper mb10">
             <div class="cover-filter-bar mb8">
@@ -1175,12 +1184,12 @@ export default {
     background: rgba(255, 255, 255, 0.06);
   }
   .coverTrackThumb {
-    width: 36px;
-    height: 36px;
-    border-radius: 6px;
-    object-fit: cover;
-    flex-shrink: 0;
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    width: 32px !important;
+    height: 32px !important;
+    border-radius: 6px !important;
+    object-fit: cover !important;
+    flex-shrink: 0 !important;
+    border: 1px solid rgba(255, 255, 255, 0.2) !important;
   }
   .coverTrackThumb.hasCover {
     border-color: #00ff91;
