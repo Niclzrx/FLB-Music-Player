@@ -185,14 +185,12 @@ export default {
   margin-top: 5px;
   border-bottom: none !important;
   position: relative;
-  .trackTitle {
-    margin-left: 25px;
-  }
   .album {
     margin-right: 15px;
   }
   &::before {
-    transform: translateY(-50%) scale(1) !important;
+    // the cover now sits on the left edge; the accent bar would cover it
+    display: none;
   }
   &::after {
     transform: translateY(-50%) scale(1) !important;
@@ -265,6 +263,14 @@ export default {
     gap: 1px;
     text-align: left;
     justify-content: center;
+    align-items: stretch;
+    // p { align-self: center } would center the lines horizontally inside this
+    // column-flex; the text must hug the left, right next to the cover
+    p {
+      align-self: stretch;
+      width: 100%;
+      text-align: left;
+    }
   }
   .linkText {
     cursor: pointer;
