@@ -250,6 +250,8 @@ export default {
   "tagEditor.searchError": "Cover Search Failed",
   "tagEditor.searchErrorHint": "Could not find cover art online",
   "settings.searchTracksPlaceholder": "Search tracks...",
+  "track.goToArtist": "Go to artist",
+  "track.goToAlbum": "Go to album",
   "settings.groupSameCovers": "Group same covers",
   "settings.showingCurrentCover": "Showing current cover",
   "settings.noCover": "No cover",

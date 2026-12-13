@@ -251,6 +251,8 @@ export default {
   "tagEditor.searchError": "Falha na Busca de Capa",
   "tagEditor.searchErrorHint": "Não foi possível encontrar capa online",
   "settings.searchTracksPlaceholder": "Buscar faixas...",
+  "track.goToArtist": "Ir para o artista",
+  "track.goToAlbum": "Ir para o álbum",
   "settings.groupSameCovers": "Agrupar capas iguais",
   "settings.showingCurrentCover": "Mostrando capa atual",
   "settings.noCover": "Sem capa",

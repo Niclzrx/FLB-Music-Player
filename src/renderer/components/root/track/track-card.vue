@@ -24,11 +24,19 @@
         <p class="trackTitle text-small-1">
           {{ trackInfo.defaultTitle }}
         </p>
-        <p class="artist weight300 fade_to_8 text-small-1">
+        <p
+          class="artist weight300 fade_to_8 text-small-1 linkText"
+          :title="t('track.goToArtist')"
+          @click.stop="goToArtist"
+        >
           {{ trackInfo.defaultArtist }}
         </p>
       </div>
-      <p class="album queue weight300 fade_to_8 text-small-1">
+      <p
+        class="album queue weight300 fade_to_8 text-small-1 linkText"
+        :title="t('track.goToAlbum')"
+        @click.stop="goToAlbum"
+      >
         {{ trackInfo.album }}
       </p>
       <p class="duration weight300 fade_to_8 text-small-1">
@@ -38,7 +46,7 @@
   </div>
 </template>
 <script>
-import { mapMutations } from 'vuex';
+import { mapMutations, mapActions } from 'vuex';
 
 export default {
   name: 'TrackCard',
@@ -72,8 +80,11 @@ export default {
       'setPlayingTrack',
       'addToSelectedTracks',
       'UIcontrollerToggleProperty',
-      'clearSelectedTracks'
+      'clearSelectedTracks',
+      'selectGroup',
+      'deSelectGroup'
     ]),
+    ...mapActions(['findAndGoToArtist']),
     showOptions(e) {
       e.preventDefault();
       document.querySelector('#tabsArea').classList.remove('multiSelectMode');
@@ -97,6 +108,30 @@ export default {
         document.querySelector('audio').muted = false;
       }
       this.setPlayingTrack({ track: this.trackInfo, index: this.index });
+    },
+    goToArtist() {
+      const artist = this.trackInfo.defaultArtist || this.trackInfo.artist;
+      if (!artist || artist.toLowerCase() === 'unknown') return;
+      this.clearSelectedTracks();
+      this.deSelectGroup();
+      document.querySelector('#Artists').click();
+      this.findAndGoToArtist(artist);
+    },
+    goToAlbum() {
+      const albumName = this.trackInfo.album;
+      if (!albumName) return;
+      const albums = this.$store.state.TabsManager.tabsData.albums || [];
+      const album = albums.find(
+        a => a.name === albumName
+          && (!this.trackInfo.artist
+            || a.artist === this.trackInfo.artist
+            || a.tracks[0].artist === this.trackInfo.artist)
+      ) || albums.find(a => a.name === albumName);
+      if (!album) return;
+      this.clearSelectedTracks();
+      this.deSelectGroup();
+      document.querySelector('#Albums').click();
+      this.selectGroup(album);
     },
     bulkSelectTrack() {
       this.addToSelectedTracks(this.trackInfo);
@@ -228,6 +263,18 @@ export default {
     display: flex;
     flex-direction: column;
     gap: 1px;
+    text-align: left;
+    justify-content: center;
+  }
+  .linkText {
+    cursor: pointer;
+    transition: color 0.15s ease, opacity 0.15s ease;
+    border-radius: 4px;
+  }
+  .linkText:hover {
+    color: var(--accentColor);
+    opacity: 1 !important;
+    text-decoration: underline;
   }
 
   p {
