@@ -14,12 +14,20 @@
       @click.stop="bulkSelectTrack($event)"
     />
     <div class="info">
-      <p class="trackTitle text-small-1">
-        {{ trackInfo.defaultTitle }}
-      </p>
-      <p class="artist weight300 fade_to_8 text-small-1">
-        {{ trackInfo.defaultArtist }}
-      </p>
+      <img
+        class="cover"
+        :src="trackInfo.albumArt ? toFileUrl(trackInfo.albumArt) : defaultCover"
+        alt=""
+        loading="lazy"
+      />
+      <div class="textCol">
+        <p class="trackTitle text-small-1">
+          {{ trackInfo.defaultTitle }}
+        </p>
+        <p class="artist weight300 fade_to_8 text-small-1">
+          {{ trackInfo.defaultArtist }}
+        </p>
+      </div>
       <p class="album queue weight300 fade_to_8 text-small-1">
         {{ trackInfo.album }}
       </p>
@@ -41,6 +49,9 @@ export default {
     };
   },
   computed: {
+    defaultCover() {
+      return require('@img/flbdefault-cover.png');
+    },
     isCurrentlyPlaying() {
       return (
         this.$store.state.PlaybackManger.playingTrackInfo.track
@@ -197,14 +208,26 @@ export default {
     display: none;
   }
   .cover {
-    width: 35px;
+    width: 40px;
+    height: 40px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
     transition: 0.2s ease;
     justify-self: center;
     align-self: center;
+    flex-shrink: 0;
+    background: rgba(0, 0, 0, 0.3);
   }
   .trackTitle {
     font-family: inherit;
     opacity: 1;
+  }
+  .textCol {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
   }
 
   p {
@@ -216,10 +239,9 @@ export default {
   .info {
     width: 100%;
     display: grid;
-    grid-template-columns: 3fr 1fr 1fr 0.5fr;
-    gap:5px;
+    grid-template-columns: auto minmax(0, 3fr) minmax(0, 1fr) minmax(0, 0.5fr);
+    gap: 8px;
     justify-content: center;
-    align-items: center;
     align-items: center;
   }
   .delIcon {
@@ -262,6 +284,33 @@ export default {
   background: rgba(255, 255, 255, 0.144);
   .delIcon {
     transform: translateX(50%) translateY(-50%) scale(1);
+  }
+}
+@media (max-width: 900px) {
+  .TrackCard {
+    .info {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 8px;
+    }
+    .album {
+      display: none;
+    }
+    .cover {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+    }
+    .artist {
+      font-size: 0.68rem;
+      opacity: 0.7;
+    }
+    .trackTitle {
+      font-size: 0.88rem;
+    }
+    .duration {
+      justify-self: end;
+      padding-left: 4px;
+    }
   }
 }
 </style>
