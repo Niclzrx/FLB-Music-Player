@@ -1,15 +1,13 @@
 <template>
-  <div :class="['partyView', 'bg2', `party_mode_${mode}`, { party_mobile: isMobileApp }]">
+  <div :class="['partyView', `party_mode_${mode}`, { party_mobile: isMobileApp }]">
     <!-- ==================== HEADER ==================== -->
     <header class="party_header">
       <img
-        v-if="mode !== 'guest'"
         src="@icon/back-circle.svg"
         class="party_backIcon"
         :title="t('party.backToMusic')"
         @click="goBackToMusic"
       >
-      <p v-else class="party_headerSpacer" />
       <h1 class="party_title">
         🎉 {{ roomName || t('party.title') }}
       </h1>
@@ -1041,10 +1039,18 @@ export default {
       }
     }
   },
+  watch: {
+    /* Guests only watch: their own local music must not keep playing with no
+       visible controls while the party page is open. */
+    mode(value) {
+      if (value === 'guest') this.pauseLocalForGuest();
+    }
+  },
   mounted() {
     this.clockTimer = setInterval(() => {
       this.clock = Date.now();
     }, 500);
+    if (this.mode === 'guest') this.pauseLocalForGuest();
   },
   beforeDestroy() {
     clearInterval(this.clockTimer);
@@ -1058,6 +1064,11 @@ export default {
         property: 'currentPage',
         newValue: 'My Music'
       });
+    },
+    pauseLocalForGuest() {
+      if (this.$store.state.PlaybackManger.audioState.playing) {
+        this.$store.commit('setPlayState', 'pause');
+      }
     },
     createRoom() {
       if (this.connection === 'connecting') return;
@@ -1393,11 +1404,13 @@ export default {
   box-sizing: border-box;
   overflow: hidden;
   color: var(--textColor);
-  background: var(--appBackground, #000) !important;
-  background:
+  /* Transparent base: the theme background (and wallpaper, on fancy themes)
+     shows through exactly like every other page. Only the accent glows and
+     the grid overlay are painted on top of it. */
+  background-color: transparent;
+  background-image:
     radial-gradient(ellipse at 14% 0%, var(--party-accent-13), transparent 36%),
-    radial-gradient(ellipse at 90% 100%, var(--party-accent-7), transparent 38%),
-    var(--appBackground) !important;
+    radial-gradient(ellipse at 90% 100%, var(--party-accent-7), transparent 38%);
 
   &::before {
     content: "";
@@ -1458,9 +1471,6 @@ export default {
     max-width: 320px;
     border-radius: 15px;
     background: var(--appBackground, #000);
-  }
-  .party_headerSpacer {
-    width: 35px;
   }
   .party_title {
     margin: 0 auto 0 8px;
@@ -1975,7 +1985,6 @@ export default {
 @media (max-width: 600px) {
   .partyView { padding: 10px 5px calc(75px + env(safe-area-inset-bottom)); }
   .partyView .party_header { min-height: 48px; gap: 6px; margin-bottom: 12px; padding-bottom: 8px; }
-  .partyView .party_headerSpacer { width: 20px; }
   .partyView .party_title { font-size: 1rem; }
   .partyView .party_connectionBadge { padding: 5px 7px; font-size: .62rem; }
   .partyView .party_body { gap: 12px; padding-bottom: 4px; }

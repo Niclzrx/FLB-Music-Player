@@ -503,6 +503,9 @@ export default {
      */
     handleAndroidBack() {
       if (!this.isMobile) return false;
+      /* Hidden by v-show (meld or guest on the party page): never swallow
+         the back gesture while the player is not on screen. */
+      if (this.$el && this.$el.style.display === 'none') return false;
       if (this.mobileMenuOpen) {
         this.mobileMenuOpen = false;
         return true;

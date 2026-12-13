@@ -26,6 +26,7 @@ export default {
     "Everyone must be on the same Wi-Fi. If nobody can join, allow the app on the Windows firewall.",
   "party.leave": "Leave",
   "party.backToMusic": "Back to My Music",
+  "party.stillRunning": "Party running in the background",
   "party.connectedTo": "Connected to {name}'s party",
   "party.liveRoom": "Live room",
   "party.online": "Online",

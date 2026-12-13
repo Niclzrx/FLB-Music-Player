@@ -56,6 +56,11 @@
           <p v-if="!isCollapsed">
             {{ t('nav.party') }}
           </p>
+          <i
+            v-if="partyActive && currentPage !== 'Party'"
+            class="partyLiveDot"
+            :title="t('party.stillRunning')"
+          />
         </a>
       </div>
     </div>
@@ -106,6 +111,9 @@ export default {
   computed: {
     currentPage() {
       return this.$store.state.UIController.UIProperties.currentPage;
+    },
+    partyActive() {
+      return this.$store.state.PartyManager.mode !== 'none';
     }
   },
   methods: {
@@ -171,6 +179,20 @@ export default {
       padding: 2px 5px 2px 5px;
       border-radius: 10px;
     }
+    .partyLiveDot {
+      position: absolute;
+      top: 7px;
+      right: 10px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accentColor);
+      box-shadow: 0 0 8px var(--accentColor);
+      animation: partyLivePulse 1.6s ease-in-out infinite;
+    }
+  }
+  @keyframes partyLivePulse {
+    50% { opacity: .35; }
   }
   .sideNav-group:hover {
     cursor: pointer;

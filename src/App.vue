@@ -37,7 +37,7 @@
         <img src="@icon/meld.svg" alt="" />
         <span>{{ t('mobile.discover') }}</span>
       </button>
-      <button :class="{ active: currentPage === 'Party' }" @click="goToPage('Party')">
+      <button :class="{ active: currentPage === 'Party', partyLive: partyActive && !partyPage }" @click="goToPage('Party')">
         <img src="@icon/party.svg" alt="" />
         <span>{{ t('mobile.party') }}</span>
       </button>
@@ -48,7 +48,8 @@
     </nav>
     <playing-pane
       class="mb5 mt5"
-      v-if="playingTrack && !guestInParty && !meldPlaying"
+      v-if="playingTrack"
+      v-show="!meldPlaying && !(guestInParty && partyPage)"
       ref="mobilePlayer"
       @fullPlayer="reactToFullPlayer"
     />
@@ -94,9 +95,14 @@ export default {
     meldPlaying() {
       return this.$store.state.UIController.UIProperties.meldPlaying;
     },
-    /** Guests of a party only watch, the local player is out of the way. */
+    /** Guests of a party only watch: the local player steps aside while the
+        party page itself is open, and comes back on any other page. */
     guestInParty() {
       return this.$store.state.PartyManager.mode === 'guest';
+    },
+    /** A party session is running (host or guest), even on other pages. */
+    partyActive() {
+      return this.$store.state.PartyManager.mode !== 'none';
     },
     accentColor() {
       return this.$store.state.SettingsManager.settings.accentColor;
@@ -435,6 +441,7 @@ body {
     backdrop-filter: blur(24px);
   }
   .mobileBottomNav button {
+    position: relative;
     min-width: 0;
     min-height: 48px;
     border: 0;
@@ -447,6 +454,21 @@ body {
     justify-content: center;
     gap: 3px;
     opacity: .72;
+  }
+  .mobileBottomNav button.partyLive::after {
+    content: "";
+    position: absolute;
+    top: 7px;
+    right: calc(50% - 16px);
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accentColor);
+    box-shadow: 0 0 8px var(--accentColor);
+    animation: partyLivePulse 1.6s ease-in-out infinite;
+  }
+  @keyframes partyLivePulse {
+    50% { opacity: .35; }
   }
   .mobileBottomNav button.active {
     color: var(--accentColor);

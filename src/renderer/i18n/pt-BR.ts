@@ -26,6 +26,7 @@ export default {
     "Todos precisam estar na mesma rede Wi-Fi. Se ninguém conseguir entrar, libere o app no firewall do Windows.",
   "party.leave": "Sair",
   "party.backToMusic": "Voltar para a Minha Música",
+  "party.stillRunning": "Festa rodando em segundo plano",
   "party.connectedTo": "Conectado à festa de {name}",
   "party.liveRoom": "Sala ao vivo",
   "party.online": "Online",
