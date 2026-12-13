@@ -55,32 +55,6 @@ function settle(el: HTMLElement) {
   }, 80);
 }
 
-function onWheel(e: WheelEvent) {
-  if (e.ctrlKey) return; // pinch zoom
-  const el = findScrollable(e.target);
-  if (!el) return;
-
-  const atTop = el.scrollTop <= 0;
-  const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
-
-  // Only pull when the wheel direction fights the boundary.
-  if ((atTop && e.deltaY < 0) || (atBottom && e.deltaY > 0)) {
-    if (activeEl && activeEl !== el) applyPull(activeEl, 0);
-    activeEl = el;
-    if (settleTimer) {
-      window.clearTimeout(settleTimer);
-      settleTimer = null;
-      el.style.transition = "";
-    }
-    const delta = e.deltaY;
-    pull = clamp(pull + delta * RESISTANCE, -MAX_PULL, MAX_PULL);
-    applyPull(el, pull);
-    settle(el);
-  } else if (activeEl === el && pull !== 0) {
-    settle(el);
-  }
-}
-
 function onTouchStart(e: TouchEvent) {
   if (e.touches.length !== 1) return;
   touchStartX = e.touches[0].clientX;
@@ -106,10 +80,22 @@ function onTouchMove(e: TouchEvent) {
     if (!el) return;
     const atTop = el.scrollTop <= 0;
     const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+    // Rubber band: keep dragging down past the bottom (or up past the top)
+    // and the content stretches, showing there is nothing below.
     if ((atTop && dy > 0) || (atBottom && dy < 0)) {
+      if (activeEl && activeEl !== el) applyPull(activeEl, 0);
       activeEl = el;
+      if (settleTimer) {
+        window.clearTimeout(settleTimer);
+        settleTimer = null;
+        el.style.transition = "";
+      }
+      // Finger keeps dragging past the boundary: content follows the finger
+      // (down at top, up at bottom) with resistance, then springs back.
       pull = clamp(dy * RESISTANCE, -MAX_PULL, MAX_PULL);
       applyPull(el, pull);
+    } else if (activeEl === el && pull !== 0) {
+      settle(el);
     }
   }
 }
@@ -162,7 +148,8 @@ let installed = false;
 export function initElasticScroll() {
   if (installed) return;
   installed = true;
-  window.addEventListener("wheel", onWheel, { passive: true });
+  // Touch only: the elastic pull must feel like a finger dragging the page,
+  // not like a mouse wheel on desktop.
   window.addEventListener("touchstart", onTouchStart, { passive: true });
   window.addEventListener("touchmove", onTouchMove, { passive: true });
   window.addEventListener("touchend", onTouchEnd, { passive: true });
