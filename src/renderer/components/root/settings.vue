@@ -1132,9 +1132,10 @@ export default {
   .grid5 {
     gap: 8px !important;
   }
+}
 
-  /* Custom cover repair UI */
-  .cover-filter-bar {
+/* Custom cover repair UI */
+.cover-filter-bar {
     display: flex;
     gap: 8px;
     align-items: center;
@@ -1229,5 +1230,4 @@ export default {
     padding: 10px;
     background: rgba(0, 255, 145, 0.05);
   }
-}
 </style>
