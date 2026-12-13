@@ -339,6 +339,69 @@
       </aside>
 
       <div class="party_main">
+        <!-- Transport controls of the host: the party follows this playback -->
+        <div
+          v-if="hostNowTrack"
+          class="party_mediaBar blurred_bg blur20"
+        >
+          <img
+            v-if="hostNowTrack.albumArt"
+            :src="localArtUrl(hostNowTrack.albumArt)"
+            class="party_mediaArt"
+            @error="hideBrokenArt"
+          >
+          <div class="party_mediaInfo">
+            <p class="text-small-1 party_mediaTitle">
+              {{ hostNowTrack.defaultTitle || hostNowTrack.title || hostNowTrack.fileName }}
+            </p>
+            <p class="card_subTitle weight300 text-small-2">
+              {{ hostNowTrack.defaultArtist || hostNowTrack.artist }}
+            </p>
+            <div class="party_progressTrack">
+              <div :style="{ width: hostProgressPercent + '%' }" />
+            </div>
+            <div class="party_times text-small-2 weight300">
+              <span>{{ formatTime(hostPos) }}</span>
+              <span>{{ formatTime(hostDur) }}</span>
+            </div>
+          </div>
+          <div class="party_mediaControls">
+            <base-button
+              text="-10"
+              :small="true"
+              :transparent="true"
+              :title="t('party.rewind')"
+              @click.native="seekBy(-10)"
+            />
+            <base-button
+              icon="skip-back"
+              :small="true"
+              :transparent="true"
+              :title="t('party.previous')"
+              @click.native="skipTrack('prev')"
+            />
+            <base-button
+              :icon="hostPlaying ? 'pause' : 'play'"
+              :small="true"
+              :title="t('party.playPause')"
+              @click.native="toggleHostPlayback"
+            />
+            <base-button
+              icon="skip-forward"
+              :small="true"
+              :transparent="true"
+              :title="t('party.next')"
+              @click.native="skipTrack('next')"
+            />
+            <base-button
+              text="+10"
+              :small="true"
+              :transparent="true"
+              :title="t('party.forward')"
+              @click.native="seekBy(10)"
+            />
+          </div>
+        </div>
         <div class="party_tabs">
           <base-button
             :text="t('party.tabQueue')"
@@ -442,6 +505,42 @@
               <p v-if="!hostLibraryResults.length" class="party_hint weight300">{{ t('party.noResults') }}</p>
             </template>
             <template v-else>
+            <div class="party_modeToggle mb10">
+              <base-button
+                :text="t('party.allTracks')"
+                :small="true"
+                :active="hostAddView === 'all'"
+                @click.native="hostAddView = 'all'"
+              />
+              <base-button
+                :text="t('tabs.playlists')"
+                :small="true"
+                :active="hostAddView === 'playlists'"
+                @click.native="hostAddView = 'playlists'"
+              />
+            </div>
+            <!-- The whole library, so the host is not limited to Favorites -->
+            <template v-if="hostAddView === 'all'">
+              <div
+                v-for="track in hostLibraryList"
+                :key="track.fileLocation"
+                class="party_row party_adminRow"
+              >
+                <img
+                  v-if="track.albumArt"
+                  :src="localArtUrl(track.albumArt)"
+                  class="party_rowArt"
+                  @error="hideBrokenArt"
+                >
+                <div class="party_trackInfo">
+                  <p class="text-small-1">{{ track.defaultTitle || track.title || track.fileName }}</p>
+                  <p class="card_subTitle weight300 text-small-2">{{ track.defaultArtist || track.artist }}</p>
+                </div>
+                <base-button icon="plus" :small="true" @click.native="addFromPlaylist(track)" />
+              </div>
+              <p v-if="!hostLibraryList.length" class="party_hint weight300">{{ t('party.noResults') }}</p>
+            </template>
+            <template v-else>
             <div
               v-for="playlist in playlists"
               :key="playlist.name"
@@ -467,6 +566,7 @@
             >
               {{ t('party.noPlaylists') }}
             </p>
+            </template>
             </template>
           </template>
           <template v-else>
@@ -880,6 +980,11 @@ export default {
       selectedPlaylist: null,
       searchInput: '',
       hostSearch: '',
+      // Inside the add tab of the host: the whole library or the playlists
+      hostAddView: 'all',
+      // Position of the host's own playback, sampled by the clock
+      hostPos: 0,
+      hostDur: 0,
       searchTimer: null,
       showBlocked: false,
       copiedAction: '',
@@ -939,6 +1044,21 @@ export default {
     },
     playlists() {
       return this.$store.state.TabsManager.tabsData.playlists;
+    },
+    /** Track loaded on this machine, the one the party follows. */
+    hostNowTrack() {
+      return this.$store.state.PlaybackManger.playingTrackInfo.track;
+    },
+    hostPlaying() {
+      return this.$store.state.PlaybackManger.audioState.playing;
+    },
+    hostProgressPercent() {
+      return this.hostDur ? Math.min(100, (this.hostPos / this.hostDur) * 100) : 0;
+    },
+    /** First matches of the whole library of this machine. */
+    hostLibraryList() {
+      const library = this.$store.state.TabsManager.tabsData.addedTracks || [];
+      return library.slice(0, 100);
     },
     queue() {
       return this.$store.state.PartyManager.queue;
@@ -1049,6 +1169,10 @@ export default {
   mounted() {
     this.clockTimer = setInterval(() => {
       this.clock = Date.now();
+      // Samples the local audio so the transport bar of the host moves too
+      const audio = document.getElementById('audioTag');
+      this.hostPos = audio ? audio.currentTime || 0 : 0;
+      this.hostDur = audio && audio.duration ? audio.duration : 0;
     }, 500);
     if (this.mode === 'guest') this.pauseLocalForGuest();
   },
@@ -1313,6 +1437,23 @@ export default {
         subTitle: track.defaultTitle,
         type: 'success'
       });
+    },
+    // -----------------------------------------------------------------
+    // Host: transport controls of the party playback
+    // -----------------------------------------------------------------
+    skipTrack(direction) {
+      this.$store.dispatch('determineNextTrack', direction);
+    },
+    toggleHostPlayback() {
+      this.$store.dispatch('toggleIsPlaying');
+    },
+    seekBy(seconds) {
+      const audio = document.getElementById('audioTag');
+      if (!audio || !audio.duration) return;
+      audio.currentTime = Math.min(
+        Math.max(0, audio.currentTime + seconds),
+        audio.duration
+      );
     },
     // -----------------------------------------------------------------
     // Guest: submissions and browsing
@@ -1587,6 +1728,41 @@ export default {
     flex-direction: column;
     min-height: 0;
     min-width: 0;
+  }
+
+  .party_mediaBar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    border: 1px solid var(--party-line);
+    border-radius: 17px;
+    background: var(--party-card);
+    .party_mediaArt {
+      width: 46px;
+      height: 46px;
+      border-radius: 10px;
+      object-fit: cover;
+      flex: 0 0 auto;
+    }
+    .party_mediaInfo {
+      flex: 1;
+      min-width: 0;
+      p { margin: 0; }
+      .party_mediaTitle {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+    }
+    .party_mediaControls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+    }
   }
 
   .party_roomCard {
@@ -1984,6 +2160,8 @@ export default {
 
 @media (max-width: 600px) {
   .partyView { padding: 10px 5px calc(75px + env(safe-area-inset-bottom)); }
+  .partyView .party_mediaBar { flex-wrap: wrap; gap: 8px; }
+  .partyView .party_mediaBar .party_mediaControls { width: 100%; justify-content: space-between; }
   .partyView .party_header { min-height: 48px; gap: 6px; margin-bottom: 12px; padding-bottom: 8px; }
   .partyView .party_title { font-size: 1rem; }
   .partyView .party_connectionBadge { padding: 5px 7px; font-size: .62rem; }
