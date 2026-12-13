@@ -143,6 +143,11 @@ export default {
   .sideNav-group {
     border-radius: 15px;
     margin: 8px;
+    transition: transform 0.2s ease, background 0.2s ease;
+    animation: sideNavItemIn 0.4s ease both;
+    &:nth-child(1) { animation-delay: 0.05s; }
+    &:nth-child(2) { animation-delay: 0.12s; }
+    &:nth-child(3) { animation-delay: 0.19s; }
     // border-radius: 10px;
     a {
       padding: 10px;
@@ -170,6 +175,17 @@ export default {
   .sideNav-group:hover {
     cursor: pointer;
     background: rgba(255, 255, 255, 0.1);
+    transform: translateX(4px);
+  }
+  @keyframes sideNavItemIn {
+    from {
+      opacity: 0;
+      transform: translateX(-12px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
   }
   .active-sideNav-group {
     background: var(--accentColor);

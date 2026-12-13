@@ -6,6 +6,7 @@ import store from './renderer/store';
 import App from './App.vue';
 import useFLB from './use-flb';
 import { toFileUrl } from './renderer/utils';
+import { initElasticScroll } from './renderer/utils/elasticScroll';
 import { translate } from './renderer/i18n';
 import { currentLanguage } from './renderer/store/modules/local-music/settings-manager';
 
@@ -36,4 +37,5 @@ const app = new Vue({
 
 window.addEventListener('DOMContentLoaded', () => {
   app.$mount('#app');
+  initElasticScroll();
 });

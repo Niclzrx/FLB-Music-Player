@@ -107,14 +107,17 @@
                 <label
                   v-for="track in group.tracks"
                   :key="track.fileLocation"
-                  class="coverTrackRow"
+                  :class="[
+                    'coverTrackRow',
+                    { selected: selectedTracks.includes(track.fileLocation) },
+                  ]"
                   style="display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); cursor: pointer;"
                 >
                   <input
                     type="checkbox"
                     :value="track.fileLocation"
                     v-model="selectedTracks"
-                    style="accent-color: var(--accentColor); flex-shrink: 0;"
+                    class="coverCheck"
                   />
                   <img
                     :src="
@@ -151,14 +154,17 @@
               <label
                 v-for="track in sameCoverTracks"
                 :key="track.fileLocation"
-                class="coverTrackRow"
+                :class="[
+                  'coverTrackRow',
+                  { selected: selectedTracks.includes(track.fileLocation) },
+                ]"
                 style="display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); cursor: pointer;"
               >
                 <input
                   type="checkbox"
                   :value="track.fileLocation"
                   v-model="selectedTracks"
-                  style="accent-color: var(--accentColor); flex-shrink: 0;"
+                  class="coverCheck"
                 />
                 <div style="flex: 1; min-width: 0;">
                   <div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.85rem;">
@@ -1135,6 +1141,25 @@ export default {
 }
 
 /* Custom cover repair UI */
+.Settings main article {
+  animation: settingsSectionIn 0.35s ease both;
+}
+.Settings main article:nth-child(1) { animation-delay: 0s; }
+.Settings main article:nth-child(2) { animation-delay: 0.06s; }
+.Settings main article:nth-child(3) { animation-delay: 0.12s; }
+.Settings main article:nth-child(4) { animation-delay: 0.18s; }
+.Settings main article:nth-child(5) { animation-delay: 0.24s; }
+.Settings main article:nth-child(6) { animation-delay: 0.3s; }
+@keyframes settingsSectionIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
 .cover-filter-bar {
     display: flex;
     gap: 8px;
@@ -1183,6 +1208,54 @@ export default {
   }
   .coverTrackRow:hover {
     background: rgba(255, 255, 255, 0.06);
+  }
+  .coverTrackRow.selected {
+    background: rgba(0, 255, 145, 0.12);
+    box-shadow: inset 2px 0 0 0 var(--accentColor);
+  }
+  /* Custom animated checkbox */
+  .coverCheck {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-radius: 50%;
+    cursor: pointer;
+    position: relative;
+    transition: border-color 0.2s, background 0.2s, transform 0.15s;
+    margin: 0;
+  }
+  .coverCheck:hover {
+    border-color: var(--accentColor);
+    transform: scale(1.1);
+  }
+  .coverCheck:checked {
+    background: var(--accentColor);
+    border-color: var(--accentColor);
+    animation: checkPop 0.25s ease;
+  }
+  .coverCheck:checked::after {
+    content: "";
+    position: absolute;
+    left: 4px;
+    top: 1px;
+    width: 5px;
+    height: 9px;
+    border: solid #101418;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    animation: checkMark 0.2s ease 0.05s both;
+  }
+  @keyframes checkPop {
+    0% { transform: scale(0.7); }
+    60% { transform: scale(1.2); }
+    100% { transform: scale(1); }
+  }
+  @keyframes checkMark {
+    from { opacity: 0; transform: rotate(45deg) scale(0.5); }
+    to { opacity: 1; transform: rotate(45deg) scale(1); }
   }
   .coverTrackThumb {
     width: 32px !important;
