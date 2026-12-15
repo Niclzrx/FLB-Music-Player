@@ -59,6 +59,9 @@ export default {
                 "--accentColor",
                 `linear-gradient(120deg,rgba(${palette[0]}),rgba(${palette[1]}))`
               );
+              // a gradient can't be used as text color, so links get a solid
+              // color picked from the album art
+              app.style.setProperty("--linkColor", `rgb(${palette[0]})`);
             }
           } catch (error) {
             console.log("Error changing dynamic accent color");

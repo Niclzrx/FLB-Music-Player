@@ -50,6 +50,9 @@ html {
   --hoverColor: rgba(255, 255, 255, 0.056);
   --appBackground: rgb(0, 0, 0);
   --borderColor: rgba(255, 255, 255, 0.356);
+  // color of text links (artist/album names): themes below can give it their
+  // own hue (--linkColor), the dynamic accent (music) overrides it inline on
+  // #app; when nothing sets it, usages fall back to var(--accentColor)
 }
 * {
   color: var(--textColor);
@@ -100,6 +103,7 @@ html {
   --degreeColor: rgba(94, 129, 172, 0.55);
   --hoverColor: rgba(136, 192, 208, 0.16);
   --borderColor: rgba(236, 239, 244, 0.16);
+  --linkColor: #88c0d0;
 }
 
 /* Solarized, the classic dark palette */
@@ -112,6 +116,7 @@ html {
   --degreeColor: rgba(101, 123, 131, 0.45);
   --hoverColor: rgba(181, 137, 0, 0.18);
   --borderColor: rgba(238, 232, 213, 0.18);
+  --linkColor: #268bd2;
 }
 
 /* Amoled, pure black for oled screens */
@@ -124,6 +129,7 @@ html {
   --degreeColor: rgba(255, 255, 255, 0.2);
   --hoverColor: rgba(255, 255, 255, 0.09);
   --borderColor: rgba(255, 255, 255, 0.14);
+  --linkColor: #4db6ac;
 }
 
 /* Synthwave, the retro neon look */
@@ -136,4 +142,5 @@ html {
   --degreeColor: rgba(57, 255, 205, 0.2);
   --hoverColor: rgba(255, 106, 213, 0.18);
   --borderColor: rgba(255, 106, 213, 0.3);
+  --linkColor: #ff6ad5;
 }

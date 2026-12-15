@@ -700,6 +700,7 @@ export default {
       if (!this.settings.dynamicAccentColor) {
         const app = document.querySelector("#app");
         app.style.removeProperty("--accentColor", `#0066ff`);
+        app.style.removeProperty("--linkColor");
       }
     },
     useDynamicWallpaper() {

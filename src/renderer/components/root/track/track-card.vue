@@ -286,7 +286,8 @@ export default {
     justify-self: start;
   }
   .linkText:hover {
-    color: var(--accentColor);
+    // theme hue by default, the dynamic accent (music) overrides it
+    color: var(--linkColor, var(--accentColor));
     opacity: 1 !important;
     text-decoration: underline;
   }
