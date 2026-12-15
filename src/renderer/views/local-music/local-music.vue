@@ -21,7 +21,11 @@
         <track-context-menu @targetTrack="setTagEditorTrack" />
         <tabs-pane-header />
         <tab-switcher />
-        <router-view />
+        <div class="tabSlide">
+          <transition :name="tabSlideName">
+            <router-view :key="$route.path" />
+          </transition>
+        </div>
       </section>
       <side-pane @targetTrack="setTagEditorTrack" />
     </main>
@@ -37,6 +41,9 @@ export default {
   data() {
     return {
       selectedTrack: null,
+      // Direction of the sideways page slide, set by the mobile swipe
+      // gesture (null = no animation, the desktop behaviour).
+      tabSlideName: null,
     };
   },
   computed: {
@@ -54,6 +61,11 @@ export default {
     },
   },
   mounted() {
+    this.tabSlideHandler = (event) => {
+      this.tabSlideName =
+        (event.detail === -1 ? "tab-slide-backward" : "tab-slide-forward");
+    };
+    window.addEventListener("flb-tab-slide", this.tabSlideHandler);
     const tabsArea = document.querySelector("#tabsArea");
     tabsArea.addEventListener("drop", (event) => {
       event.preventDefault();
@@ -70,6 +82,9 @@ export default {
     // tabsArea.addEventListener("dragleave", () => {
     //   document.body.classList.remove("droppingAFile");
     // });
+  },
+  beforeDestroy() {
+    window.removeEventListener("flb-tab-slide", this.tabSlideHandler);
   },
   methods: {
     setTagEditorTrack(track) {
@@ -132,5 +147,36 @@ export default {
       max-width: 87vw !important;
     }
   }
+}
+// Wrapper of the tab area pages: the mobile sideways swipe slides the old
+// page out and the new one in. Same box the tabs had before (height 100% +
+// hidden overflow), so nothing changes for the layout of each page.
+.tabSlide {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+.tab-slide-forward-enter-active,
+.tab-slide-forward-leave-active,
+.tab-slide-backward-enter-active,
+.tab-slide-backward-leave-active {
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+}
+.tab-slide-forward-leave-active,
+.tab-slide-backward-leave-active {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+.tab-slide-forward-enter,
+.tab-slide-backward-leave-to {
+  transform: translateX(48px);
+  opacity: 0;
+}
+.tab-slide-forward-leave-to,
+.tab-slide-backward-enter {
+  transform: translateX(-48px);
+  opacity: 0;
 }
 </style>

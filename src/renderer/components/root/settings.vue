@@ -1,6 +1,13 @@
 <template>
   <div :class="['Settings blurred_bg blur40', isMobileApp ? 'mobileSettings' : '']">
-    <div class="widget_header">
+    <div
+      class="widget_header"
+      data-drag-lock
+      @pointerdown="startPullClose"
+      @pointermove="movePullClose"
+      @pointerup="endPullClose"
+      @pointercancel="cancelPullClose"
+    >
       <h1 class="widget_title">{{ t('settings.title') }}</h1>
       <base-button
         icon="x"
@@ -536,6 +543,9 @@ export default {
       coverSearchQuery: "",
       groupBySameCover: false,
       sameCoverTracks: [],
+      pullStartY: null,
+      pullDy: 0,
+      pullActive: false,
     };
   },
   computed: {
@@ -608,6 +618,51 @@ export default {
     ]),
     addFolder() {
       sendMessageToNode("addScanFolder", "");
+    },
+    /** Mobile: dragging the top of the settings panel down closes it. */
+    startPullClose(event) {
+      if (!this.isMobileApp) return;
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      this.pullStartY = event.clientY;
+      this.pullDy = 0;
+      this.pullActive = false;
+      this.$el.classList.add("pullDragging");
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch (error) {
+        // Older WebViews may not support pointer capture.
+      }
+    },
+    movePullClose(event) {
+      if (this.pullStartY === null) return;
+      const dy = event.clientY - this.pullStartY;
+      if (dy <= 4) return;
+      this.pullActive = true;
+      this.pullDy = Math.min(dy, 400);
+      // The panel follows the finger with a little resistance.
+      this.$el.style.setProperty("margin-top", `${this.pullDy * 0.6}px`);
+    },
+    endPullClose() {
+      if (this.pullStartY === null) return;
+      const shouldClose = this.pullActive && this.pullDy > 90;
+      this.pullStartY = null;
+      this.pullDy = 0;
+      this.pullActive = false;
+      this.$el.classList.remove("pullDragging");
+      if (shouldClose) {
+        // The leave animation starts from the pulled position.
+        this.$el.classList.add("pullClosing");
+        this.UIcontrollerToggleProperty("showSettings");
+      } else {
+        this.$el.style.removeProperty("margin-top");
+      }
+    },
+    cancelPullClose() {
+      this.pullStartY = null;
+      this.pullDy = 0;
+      this.pullActive = false;
+      this.$el.classList.remove("pullDragging");
+      this.$el.style.removeProperty("margin-top");
     },
     repairCovers() {
       this.pushNotification({
@@ -829,6 +884,12 @@ export default {
 </script>
 
 <style lang="scss">
+@keyframes settingsPullOut {
+  to {
+    transform: translate3d(0, 130%, 0);
+    opacity: 0.3;
+  }
+}
 .Settings {
   position: fixed;
   overflow: hidden;
@@ -844,6 +905,19 @@ export default {
   border: 1px solid rgba(255, 255, 255, 0.315);
   border-radius: 20px;
   padding: 10px;
+  transition: margin-top 0.22s ease;
+  .widget_header {
+    // the drag-to-close gesture lives on the top bar of the panel
+    touch-action: none;
+  }
+  &.pullDragging {
+    transition: none;
+  }
+  // Dragging the top down and releasing far enough slides the panel away
+  // from where the finger left it.
+  &.pullClosing {
+    animation: settingsPullOut 0.24s ease forwards;
+  }
   main {
     display: grid !important;
     grid-template-columns: 1fr 1fr 1fr;

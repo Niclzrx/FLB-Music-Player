@@ -7,7 +7,12 @@
     ]"
     role="status"
     aria-live="polite"
+    data-drag-lock
     @click="dismissNotification"
+    @touchstart="onTouchStart"
+    @touchmove="onTouchMove"
+    @touchend="onTouchEnd"
+    @touchcancel="onTouchCancel"
   >
     <div class="notification_body">
       <p class="notification_title">
@@ -46,7 +51,13 @@ export default {
 
   data() {
     return {
-      dismissTimer: null
+      dismissTimer: null,
+      swipeStartX: 0,
+      swipeStartY: 0,
+      swipeAxis: "none",
+      swipeDragging: false,
+      swipeDx: 0,
+      swipeMovedAt: 0
     };
   },
   computed: {
@@ -62,6 +73,9 @@ export default {
   methods: {
     ...mapMutations(['popNotification']),
     dismissNotification() {
+      // The browser can fire a click right after a sideways drag: a small
+      // swipe must not count as a tap on the card.
+      if (Date.now() - this.swipeMovedAt < 350) return;
       const notification = this.currentNotification;
       this.popNotification(notification.id || notification.groupKey || notification.title);
     },
@@ -72,6 +86,68 @@ export default {
       this.dismissTimer = setTimeout(() => {
         this.dismissNotification();
       }, 3000);
+    },
+    onTouchStart(event) {
+      if (event.touches.length !== 1) return;
+      this.swipeStartX = event.touches[0].clientX;
+      this.swipeStartY = event.touches[0].clientY;
+      this.swipeAxis = "none";
+      this.swipeDragging = false;
+    },
+    onTouchMove(event) {
+      if (event.touches.length !== 1) return;
+      const dx = event.touches[0].clientX - this.swipeStartX;
+      const dy = event.touches[0].clientY - this.swipeStartY;
+      if (this.swipeAxis === "none") {
+        if (Math.abs(dx) > 12 || Math.abs(dy) > 12) {
+          this.swipeAxis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+        } else {
+          return;
+        }
+      }
+      if (this.swipeAxis !== "x") return;
+      // The card follows the finger sideways; no transition while dragging.
+      this.swipeDragging = true;
+      this.swipeDx = dx;
+      this.swipeMovedAt = Date.now();
+      this.$el.style.transition = "none";
+      this.$el.style.transform = `translateX(${dx}px)`;
+      this.$el.style.opacity = String(Math.max(1 - Math.abs(dx) / 260, 0.35));
+    },
+    onTouchEnd() {
+      if (this.swipeAxis !== "x") {
+        this.swipeAxis = "none";
+        return;
+      }
+      const dx = this.swipeDx;
+      const dragged = this.swipeDragging;
+      const shouldDismiss = dragged && Math.abs(dx) > 70;
+      this.swipeAxis = "none";
+      this.swipeDragging = false;
+      this.swipeDx = 0;
+      if (shouldDismiss) {
+        // Slide the rest of the way out, then remove it.
+        this.$el.style.transition = "transform 0.18s ease, opacity 0.18s ease";
+        this.$el.style.transform = `translateX(${dx * 3}px)`;
+        this.$el.style.opacity = "0";
+        setTimeout(() => {
+          this.swipeMovedAt = 0;
+          this.dismissNotification();
+        }, 170);
+      } else if (dragged) {
+        this.$el.style.transition = "transform 0.2s ease, opacity 0.2s ease";
+        this.$el.style.transform = "";
+        this.$el.style.opacity = "";
+        // The auto-dismiss countdown was probably consumed by the drag.
+        this.scheduleDismiss();
+      }
+    },
+    onTouchCancel() {
+      this.swipeAxis = "none";
+      this.swipeDragging = false;
+      this.$el.style.transition = "transform 0.2s ease, opacity 0.2s ease";
+      this.$el.style.transform = "";
+      this.$el.style.opacity = "";
     }
   },
   watch: {

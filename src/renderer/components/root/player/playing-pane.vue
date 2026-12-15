@@ -6,6 +6,15 @@
     @click="closeMobileMenu"
   >
     <div
+      v-if="isMobile && mobileFullPlayer && !playingPaneExpanded"
+      class="mobileFullGrab"
+      data-drag-lock
+      @pointerdown="startFullPull"
+      @pointermove="moveFullPull"
+      @pointerup="endFullPull"
+      @pointercancel="cancelFullPull"
+    />
+    <div
       v-if="isMobile && (mobileExpandProgress > 0 || mobilePreviewHold)"
       class="mobilePlayerExpandPreview"
       :style="{ '--mobile-preview-progress': mobileExpandProgress }"
@@ -286,6 +295,9 @@ export default {
       mobileMenuBlockedUntil: 0,
       suppressMobileHandleClick: false,
       mobileMediaActionUnsubscribe: null,
+      fullPullStartY: null,
+      fullPullDy: 0,
+      fullPullActive: false,
     };
   },
   computed: {
@@ -347,6 +359,12 @@ export default {
       if (fullPlayer) {
         // Never carry the options menu into the expanded player.
         this.mobileMenuOpen = false;
+        // Clean any leftovers of the drag-to-close gesture.
+        if (this.$el) {
+          this.$el.classList.remove("fullPullClosing", "compactBarIn");
+          this.$el.style.setProperty("--full-pull-y", "0px");
+          this.$el.style.setProperty("--full-pull-opacity", "1");
+        }
       }
     },
   },
@@ -436,6 +454,69 @@ export default {
     handleMobileHandleClick() {
       if (this.suppressMobileHandleClick || Date.now() < this.mobileMenuBlockedUntil) return;
       this.togglePlayerMode();
+    },
+    /** Mobile full player: dragging the top bar down closes it. */
+    startFullPull(event) {
+      if (!this.isMobile || !this.mobileFullPlayer) return;
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      this.fullPullStartY = event.clientY;
+      this.fullPullDy = 0;
+      this.fullPullActive = false;
+      this.$el.classList.add("fullPullDragging");
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch (error) {
+        // Older WebViews may not support pointer capture.
+      }
+    },
+    moveFullPull(event) {
+      if (this.fullPullStartY === null) return;
+      const dy = event.clientY - this.fullPullStartY;
+      if (dy <= 4) return;
+      this.fullPullActive = true;
+      this.fullPullDy = Math.min(dy, 400);
+      const pull = this.fullPullDy * 0.55;
+      this.$el.style.setProperty("--full-pull-y", `${pull}px`);
+      this.$el.style.setProperty(
+        "--full-pull-opacity",
+        String(Math.max(1 - pull / 380, 0.35))
+      );
+    },
+    endFullPull() {
+      if (this.fullPullStartY === null) return;
+      const shouldClose = this.fullPullActive && this.fullPullDy > 80;
+      this.fullPullStartY = null;
+      this.fullPullDy = 0;
+      this.fullPullActive = false;
+      this.$el.classList.remove("fullPullDragging");
+      if (shouldClose) {
+        // Slide the full player away first, then hand over to the compact
+        // bar so the two layouts never appear on screen at once.
+        this.$el.classList.add("fullPullClosing");
+        setTimeout(() => {
+          const el = this.$el;
+          if (!el) return;
+          el.classList.remove("fullPullClosing");
+          el.style.setProperty("--full-pull-y", "0px");
+          el.style.setProperty("--full-pull-opacity", "1");
+          if (this.mobileFullPlayer) {
+            this.togglePlayerMode();
+            el.classList.add("compactBarIn");
+            setTimeout(() => el.classList.remove("compactBarIn"), 260);
+          }
+        }, 250);
+      } else {
+        this.$el.style.setProperty("--full-pull-y", "0px");
+        this.$el.style.setProperty("--full-pull-opacity", "1");
+      }
+    },
+    cancelFullPull() {
+      this.fullPullStartY = null;
+      this.fullPullDy = 0;
+      this.fullPullActive = false;
+      this.$el.classList.remove("fullPullDragging");
+      this.$el.style.setProperty("--full-pull-y", "0px");
+      this.$el.style.setProperty("--full-pull-opacity", "1");
     },
     toggleMobileMenu() {
       // This is a dedicated, visible button: never swallow its tap because
@@ -719,6 +800,36 @@ export default {
     width: 80%;
   }
 }
+// The full player slides away down, then the compact bar fades in, so the
+// two layouts never overlap on screen.
+.playingPane.fullPullClosing {
+  animation: fullPullOut 0.24s ease forwards;
+}
+.playingPane.compactBarIn {
+  animation: compactBarIn 0.22s ease;
+}
+@keyframes fullPullOut {
+  to {
+    transform: translate3d(0, 110%, 0);
+    opacity: 0;
+  }
+}
+@keyframes compactBarIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+// Top strip of the full player: dragging it down closes the player.
+.mobileFullGrab {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 80px;
+  z-index: 1;
+  touch-action: none;
+}
 .album_art_blurred {
   position: absolute;
   left: 10px;
@@ -820,6 +931,13 @@ export default {
     bottom: 10px;
     background: black;
     overflow: hidden;
+    // drag-to-close: the pane follows the finger down from the top bar
+    transform: translateY(var(--full-pull-y, 0px));
+    opacity: var(--full-pull-opacity, 1);
+    transition: transform 0.22s ease, opacity 0.22s ease;
+    &.fullPullDragging {
+      transition: none;
+    }
   }
   .album_art_blurred {
     display: block;

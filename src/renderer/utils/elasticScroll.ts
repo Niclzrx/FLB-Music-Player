@@ -17,6 +17,9 @@ let settleTimer: number | null = null;
 let touchStartX = 0;
 let touchStartY = 0;
 let touchAxis: "none" | "x" | "y" = "none";
+// Gestures that start on an element marked with [data-drag-lock]
+// (notifications, pull-to-close handles) belong to that element only.
+let touchLocked = false;
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
@@ -60,10 +63,16 @@ function onTouchStart(e: TouchEvent) {
   touchStartX = e.touches[0].clientX;
   touchStartY = e.touches[0].clientY;
   touchAxis = "none";
+  const target = e.target as HTMLElement | null;
+  touchLocked = !!(
+    target &&
+    typeof target.closest === "function" &&
+    target.closest("[data-drag-lock]")
+  );
 }
 
 function onTouchMove(e: TouchEvent) {
-  if (e.touches.length !== 1) return;
+  if (touchLocked || e.touches.length !== 1) return;
   const dx = e.touches[0].clientX - touchStartX;
   const dy = e.touches[0].clientY - touchStartY;
 
@@ -101,6 +110,11 @@ function onTouchMove(e: TouchEvent) {
 }
 
 function onTouchEnd(e: TouchEvent) {
+  if (touchLocked) {
+    touchLocked = false;
+    touchAxis = "none";
+    return;
+  }
   // Horizontal swipe → switch main session (mobile).
   if (touchAxis === "x" && e.changedTouches.length === 1) {
     const dx = e.changedTouches[0].clientX - touchStartX;
@@ -130,12 +144,21 @@ function switchMainTab(direction: 1 | -1) {
   const router = vm.$router;
   if (!store || !router) return;
 
-  const current = store.state.UIController.UIProperties.currentMainTab;
+  // The swipe only navigates between the main music tabs. Anywhere else
+  // (settings panel, party page, Meld, ...) a sideways drag must do nothing.
+  const ui = store.state.UIController.UIProperties;
+  if (ui.showSettings || ui.currentPage !== "My Music") return;
+  const path = (vm.$route && vm.$route.path ? vm.$route.path : "").toLowerCase();
+  if (!MAIN_TABS.some((tab) => tab.path.toLowerCase() === path)) return;
+
+  const current = ui.currentMainTab;
   const index = MAIN_TABS.findIndex((tab) => tab.name === current);
   if (index === -1) return;
   const next = MAIN_TABS[index + direction];
   if (!next) return;
 
+  // Lets the page area slide instead of hard-cutting to the new tab.
+  window.dispatchEvent(new CustomEvent("flb-tab-slide", { detail: direction }));
   router.push(next.path).catch(() => {});
   store.commit("UIcontrollerSetPropertyValue", {
     property: "currentMainTab",
