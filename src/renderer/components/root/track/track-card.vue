@@ -265,10 +265,11 @@ export default {
     justify-content: center;
     align-items: stretch;
     // p { align-self: center } would center the lines horizontally inside this
-    // column-flex; the text must hug the left, right next to the cover
+    // column-flex; the text must hug the left, right next to the cover. It
+    // hugs the text too, so only the words themselves are a click target.
     p {
-      align-self: stretch;
-      width: 100%;
+      align-self: flex-start;
+      max-width: 100%;
       text-align: left;
     }
   }
@@ -276,6 +277,13 @@ export default {
     cursor: pointer;
     transition: color 0.15s ease, opacity 0.15s ease;
     border-radius: 4px;
+  }
+  // The album sits in its own grid cell: keep the box around the words only,
+  // so clicking the empty part of the cell plays the track instead.
+  .album.linkText {
+    width: fit-content;
+    max-width: 100%;
+    justify-self: start;
   }
   .linkText:hover {
     color: var(--accentColor);
