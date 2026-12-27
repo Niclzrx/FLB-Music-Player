@@ -192,7 +192,9 @@ export interface SettingsType {
   defaultTab: tabType;
   theme: ThemeType;
   accentColor: string;
-  dynamicAccentColor: boolean;
+  accentMode: AccentModeType;
+  accentWheelColor: string;
+  wallpaperMotion: boolean;
   volume: 1;
   volumeBoost: boolean;
   foldersToScan: Array<string>;
@@ -200,9 +202,13 @@ export interface SettingsType {
   language: LanguageType;
   wallpaperMode: WallpaperModeType;
   wallpaperImage: string;
+  wallpaperKind: WallpaperKindType;
 }
 
 export type WallpaperModeType = "dynamic" | "fixed";
+
+/** What wallpaperImage holds: a compressed picture or the path of a video. */
+export type WallpaperKindType = "image" | "video";
 
 export type ThemeType =
   | "fancy"
@@ -213,6 +219,8 @@ export type ThemeType =
   | "solarized"
   | "amoled"
   | "synthwave";
+
+export type AccentModeType = "preset" | "album" | "wallpaper" | "wheel";
 
 export type LanguageType = "en" | "pt-BR";
 

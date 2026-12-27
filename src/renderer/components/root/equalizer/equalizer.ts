@@ -20,6 +20,35 @@ window.addEventListener("keydown", resumeAudioContext);
 export let gainNode = new GainNode(audioContext, { gain: 1 });
 
 /**
+ * Taps the master volume without changing what is heard: nothing is connected
+ * after it, it only observes, and it reads as silence until an audio element
+ * feeds the graph. The wallpaper follows it to move with the music.
+ */
+export const musicAnalyser = audioContext.createAnalyser();
+musicAnalyser.fftSize = 1024;
+gainNode.connect(musicAnalyser);
+
+let analyserBuffer: Uint8Array | null = null;
+
+/**
+ * How loud the track is right now, from 0 (silence) to 1. The waveform is
+ * read instead of the spectrum because its energy already rises and falls
+ * with every beat, which is what a background reacts to.
+ */
+export function readMusicLevel(): number {
+  if (!analyserBuffer || analyserBuffer.length !== musicAnalyser.fftSize) {
+    analyserBuffer = new Uint8Array(musicAnalyser.fftSize);
+  }
+  musicAnalyser.getByteTimeDomainData(analyserBuffer);
+  let sum = 0;
+  for (let index = 0; index < analyserBuffer.length; index++) {
+    const value = (analyserBuffer[index] - 128) / 128;
+    sum += value * value;
+  }
+  return Math.min(1, Math.sqrt(sum / analyserBuffer.length) * 2.6);
+}
+
+/**
  * Applies the master volume of the app. The value is normalized because the
  * settings can hold a string (the range inputs store strings) or a value that
  * is out of range. The boost mode of the settings is what allows the gain to

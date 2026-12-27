@@ -221,12 +221,7 @@
             </ul>
           </div>
         </article>
-        <article
-          :class="[
-            settings.dynamicAccentColor ? 'fade_to_7 unclickable' : '',
-            'bg1',
-          ]"
-        >
+        <article class="bg1">
           <h4>{{ t('settings.accentColor') }}</h4>
           <ul class="grid5 gap10">
             <div
@@ -234,29 +229,39 @@
               :key="color"
               :style="{ background: color }"
               :class="[
+                settings.accentMode === 'preset' &&
                 settings.accentColor == 'accent_' + index
                   ? 'active_colorDiv'
                   : '',
                 'colorDiv',
               ]"
-              @click="
-                setSettingValue({
-                  property: 'accentColor',
-                  newValue: 'accent_' + index,
-                })
-              "
+              @click="setPresetAccent(index)"
             />
           </ul>
         </article>
-        <div
-          :class="[
-            settings.dynamicAccentColor ? 'activeBtn' : '',
-            'switch bg1 ma10',
-          ]"
-          @click="toggleDynamicAccentColor"
-        >
-          <p>{{ t('settings.dynamicAccentColor') }}</p>
-        </div>
+        <article class="bg1">
+          <h4>{{ t('settings.accentMode') }}</h4>
+          <ul class="grid2 gap10">
+            <div
+              v-for="mode in accentModes"
+              :key="mode"
+              :class="[
+                settings.accentMode === mode ? 'activeSetting' : '',
+                'bg2',
+              ]"
+              @click="setAccentMode(mode)"
+            >
+              <p>{{ t('settings.accentMode.' + mode) }}</p>
+            </div>
+          </ul>
+          <color-wheel v-if="settings.accentMode === 'wheel'" />
+          <small
+            v-if="settings.accentMode === 'wallpaper'"
+            class="settingHint"
+          >
+            {{ t('settings.accentMode.wallpaperHint') }}
+          </small>
+        </article>
       </section>
       <section>
         <article class="bg1">
@@ -357,11 +362,22 @@
               <small>{{ t('settings.wallpaperFixedHint') }}</small>
             </div>
           </ul>
-          <div
-            v-if="settings.wallpaperImage"
-            class="wallpaperPreview"
-            :style="{ backgroundImage: `url('${settings.wallpaperImage}')` }"
-          />
+          <div v-if="settings.wallpaperImage" class="wallpaperPreview">
+            <video
+              v-if="settings.wallpaperKind === 'video'"
+              class="wallpaperPreviewMedia"
+              :src="toFileUrl(settings.wallpaperImage)"
+              autoplay
+              loop
+              muted
+              playsinline
+            />
+            <div
+              v-else
+              class="wallpaperPreviewMedia"
+              :style="{ backgroundImage: `url('${settings.wallpaperImage}')` }"
+            />
+          </div>
           <div class="wallpaperActions">
             <base-button
               :text="settings.wallpaperImage ? t('settings.changeWallpaper') : t('settings.chooseWallpaper')"
@@ -375,11 +391,28 @@
               @click.native="removeWallpaper"
             />
           </div>
+          <small class="settingHint">{{ t('settings.wallpaperVideoHint') }}</small>
+          <!-- Only a fixed wallpaper has an image to animate. -->
+          <div
+            v-if="settings.wallpaperMode === 'fixed' && settings.wallpaperImage"
+            class="wallpaperMotionSetting"
+          >
+            <div
+              :class="[
+                settings.wallpaperMotion ? 'activeBtn' : '',
+                'switch bg1 ma10',
+              ]"
+              @click="toggleWallpaperMotion"
+            >
+              <p>{{ t('settings.wallpaperMotion') }}</p>
+            </div>
+            <small class="settingHint">{{ t('settings.wallpaperMotionHint') }}</small>
+          </div>
           <input
             ref="wallpaperInput"
             class="wallpaperInput"
             type="file"
-            accept="image/*"
+            accept="image/*,video/*"
             @change="handleWallpaperFile"
           >
         </article>
@@ -509,14 +542,20 @@ import { sendMessageToNode } from "@/renderer/utils/index";
 import { mapMutations, mapActions } from "vuex";
 import { ipcRenderer, isMobileApp } from "@/platform/ipc";
 import { availableLanguages } from "@/renderer/i18n";
+import ColorWheel from "./color-wheel.vue";
 
 export default {
   name: "Settings",
+
+  components: {
+    ColorWheel,
+  },
 
   data() {
     return {
       appVersion: "0.0.1",
       languages: availableLanguages,
+      accentModes: ["preset", "album", "wallpaper", "wheel"],
       tabs: [
         { name: "Home", icon: "house" },
         { name: "Tracks", icon: "music-note-simple" },
@@ -746,17 +785,32 @@ export default {
       // the volume rocker watches the boost setting and brings the gain back
       // to the normal limit of 100% when the mode is turned off
     },
-    toggleDynamicAccentColor() {
-      console.log(this.settings.dynamicAccentColor);
+    /**
+     * Where the accent color comes from. The preset one lives in a CSS class,
+     * the album one is painted by the player, and the wheel and the wallpaper
+     * ones are written on #app by the app shell.
+     */
+    setAccentMode(mode) {
+      if (this.settings.accentMode === mode) return;
       this.setSettingValue({
-        property: "dynamicAccentColor",
-        newValue: !this.settings.dynamicAccentColor,
+        property: "accentMode",
+        newValue: mode,
       });
-      if (!this.settings.dynamicAccentColor) {
-        const app = document.querySelector("#app");
-        app.style.removeProperty("--accentColor", `#0066ff`);
-        app.style.removeProperty("--linkColor");
-      }
+    },
+    setPresetAccent(index) {
+      this.setSettingValue({
+        property: "accentColor",
+        newValue: "accent_" + index,
+      });
+      // picking a color is choosing the preset source, otherwise the click
+      // would look like it did nothing while another source is active
+      this.setAccentMode("preset");
+    },
+    toggleWallpaperMotion() {
+      this.setSettingValue({
+        property: "wallpaperMotion",
+        newValue: !this.settings.wallpaperMotion,
+      });
     },
     useDynamicWallpaper() {
       this.setSettingValue({
@@ -786,11 +840,45 @@ export default {
       // Allow selecting the same file again after a failed attempt.
       input.value = "";
       if (!file) return;
-      if (!file.type || !file.type.startsWith("image/")) {
+      const isImage = !!file.type && file.type.startsWith("image/");
+      const isVideo =
+        (!!file.type && file.type.startsWith("video/")) ||
+        /\.(mp4|webm|mkv|mov|avi|m4v)$/i.test(file.name || "");
+      if (!isImage && !isVideo) {
         this.pushNotification({
           title: this.t("settings.wallpaperError"),
           subTitle: this.t("settings.wallpaperInvalid"),
           type: "danger",
+        });
+        return;
+      }
+      if (isVideo) {
+        // A video is kept as its file path: a data url of a few megabytes
+        // would be written into the settings file on every save.
+        if (!file.path) {
+          this.pushNotification({
+            title: this.t("settings.wallpaperError"),
+            subTitle: this.t("settings.wallpaperVideoDesktop"),
+            type: "danger",
+          });
+          return;
+        }
+        this.setSettingValue({
+          property: "wallpaperImage",
+          newValue: file.path,
+        });
+        this.setSettingValue({
+          property: "wallpaperKind",
+          newValue: "video",
+        });
+        this.setSettingValue({
+          property: "wallpaperMode",
+          newValue: "fixed",
+        });
+        this.pushNotification({
+          title: this.t("settings.wallpaperUpdated"),
+          subTitle: this.t("settings.wallpaperUpdatedHint"),
+          type: "normal",
         });
         return;
       }
@@ -799,6 +887,10 @@ export default {
         this.setSettingValue({
           property: "wallpaperImage",
           newValue: wallpaperImage,
+        });
+        this.setSettingValue({
+          property: "wallpaperKind",
+          newValue: "image",
         });
         this.setSettingValue({
           property: "wallpaperMode",
@@ -864,6 +956,10 @@ export default {
       this.setSettingValue({
         property: "wallpaperImage",
         newValue: "",
+      });
+      this.setSettingValue({
+        property: "wallpaperKind",
+        newValue: "image",
       });
     },
     selectFeedbackType(type) {
@@ -1023,6 +1119,17 @@ export default {
   .activeSetting {
     background: var(--accentColor) !important;
   }
+  /* Extra line under a setting that only makes sense in one situation. */
+  .settingHint {
+    display: block;
+    margin: 2px 10px 0;
+    font-size: 0.72rem;
+    line-height: 1.35;
+    opacity: 0.72;
+  }
+  .wallpaperMotionSetting .switch {
+    margin-bottom: 4px;
+  }
   /* Wallpaper picker */
   .wallpaperModes div {
     box-sizing: border-box;
@@ -1047,7 +1154,14 @@ export default {
     margin-top: 12px;
     border: 1px solid var(--borderColor);
     border-radius: 14px;
+    overflow: hidden;
     background-color: rgba(0, 0, 0, 0.18);
+  }
+  .wallpaperPreviewMedia {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
     background-position: center;
     background-repeat: no-repeat;
     background-size: cover;

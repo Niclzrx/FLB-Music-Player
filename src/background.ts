@@ -52,6 +52,7 @@ import {
 } from "./main/core/onlineCover";
 import { PartyServer, PartyQueueSnapshot } from "./main/modules/party/PartyServer";
 import { discoverPartyHost } from "./main/modules/party/partyDiscovery";
+import { startSmtcBridge, stopSmtcBridge } from "./main/modules/SmtcBridge";
  
 console.log(paths.appFolder);
 
@@ -161,6 +162,12 @@ app.on("window-all-closed", () => {
   }
 });
 
+// The helper must not outlive the app, otherwise its session would keep
+// answering the Windows widgets after FLB is gone.
+app.on("will-quit", () => {
+  stopSmtcBridge();
+});
+
 app.on("activate", () => {
   // On macOS it's common to re-create a window in the app when the
   // dock icon is clicked and there are no other windows open.
@@ -175,6 +182,11 @@ let devtools = null;
 
 app.on("ready", async () => {
   createWindow();
+  // The Windows widgets get their session from the native helper, because
+  // the media session of this Electron version reaches Windows broken.
+  startSmtcBridge((channel, payload) => {
+    if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+  });
   protocol.registerFileProtocol("file", (request, callback) => {
     const pathname = decodeURI(request.url.replace("file:///", ""));
     callback(pathname);

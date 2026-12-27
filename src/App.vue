@@ -58,6 +58,7 @@
 </template>
 <script>
 import { isMobileApp } from '@/platform/ipc';
+import { extractAccentFromImage, extractAccentFromVideo } from '@/renderer/utils/color';
 import { App as CapacitorApp } from '@capacitor/app';
 export default {
   name: "App",
@@ -68,6 +69,10 @@ export default {
       mobileRouteStack: [],
       mobileBackListener: null,
       mobileRouteBackPending: false,
+      // Color taken from the fixed wallpaper, and the image it was taken from,
+      // so a wallpaper that is already sampled is never sampled twice.
+      wallpaperAccentColor: "",
+      wallpaperAccentSource: "",
     };
   },
   computed: {
@@ -107,6 +112,16 @@ export default {
     accentColor() {
       return this.$store.state.SettingsManager.settings.accentColor;
     },
+    /** Which of the four sources the accent color comes from. */
+    accentMode() {
+      return this.settings.accentMode;
+    },
+    accentWheelColor() {
+      return this.settings.accentWheelColor;
+    },
+    wallpaperImage() {
+      return this.settings.wallpaperImage;
+    },
     addedTracks() {
       return this.$store.state.TabsManager.tabsData.addedTracks;
     },
@@ -121,6 +136,19 @@ export default {
     },
   },
   watch: {
+    /**
+     * The accent can come from the wheel or from the wallpaper, and both have
+     * to be (re)applied whenever their input changes.
+     */
+    accentMode() {
+      this.syncAccent();
+    },
+    accentWheelColor() {
+      this.syncAccent();
+    },
+    wallpaperImage() {
+      this.syncAccent();
+    },
     $route(to, from) {
       if (!this.isMobile || this.mobileRouteBackPending) return;
       if (!from.path || from.path === to.path) return;
@@ -129,6 +157,50 @@ export default {
     },
   },
   methods: {
+    /**
+     * Brings the accent of the wallpaper mode up to date and paints it. The
+     * album source is left alone here: the player extracts its own color from
+     * the cover and owns the variables while that mode is on.
+     */
+    async syncAccent() {
+      if (!this.$el) return;
+      if (this.accentMode === 'wallpaper') {
+        const image = this.settings.wallpaperMode === 'fixed' ? this.wallpaperImage : '';
+        if (!image) {
+          this.wallpaperAccentColor = '';
+          this.wallpaperAccentSource = '';
+        } else if (this.wallpaperAccentSource !== image) {
+          this.wallpaperAccentSource = image;
+          const color =
+            this.settings.wallpaperKind === 'video'
+              ? await extractAccentFromVideo(this.toFileUrl(image))
+              : await extractAccentFromImage(image);
+          // the wallpaper (or the mode) changed while the image was being read
+          if (this.wallpaperAccentSource !== image) return;
+          this.wallpaperAccentColor = color || '';
+        }
+      }
+      this.applyAccent();
+    },
+    applyAccent() {
+      const app = this.$el;
+      if (!app) return;
+      if (this.accentMode === 'album') return;
+      const color =
+        this.accentMode === 'wheel'
+          ? this.accentWheelColor
+          : this.accentMode === 'wallpaper'
+            ? this.wallpaperAccentColor
+            : '';
+      if (color) {
+        app.style.setProperty('--accentColor', color);
+        app.style.setProperty('--linkColor', color);
+      } else {
+        // preset: the accent_* class takes over again
+        app.style.removeProperty('--accentColor');
+        app.style.removeProperty('--linkColor');
+      }
+    },
     UIcontrollerToggleProperty(property) {
       this.$store.commit('UIcontrollerToggleProperty', property);
     },
@@ -228,6 +300,7 @@ export default {
     },
   },
   mounted() {
+    this.syncAccent();
     if (!this.isMobile) return;
     CapacitorApp.addListener("backButton", () => this.handleAndroidBack())
       .then((listener) => {

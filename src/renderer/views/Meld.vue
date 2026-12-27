@@ -472,6 +472,8 @@ import {
   storeMeldCookie,
 } from "@/renderer/services/youtube-music";
 import { ipcRenderer, isMobileApp } from "@/platform/ipc";
+import { updateMediaInfo } from "@/renderer/global-activities/update-windows-media-info";
+import { setMediaActionOverride } from "@/renderer/global-activities/media-controller";
 import { currentLanguage } from "@/renderer/store/modules/local-music/settings-manager";
 
 let youtubeApiPromise = null;
@@ -583,6 +585,7 @@ export default {
       duration: 0,
       progressTimer: null,
       showQueue: false,
+      releaseMediaAction: null,
     };
   },
   mounted() {
@@ -594,6 +597,11 @@ export default {
     });
     window.__FLB_MELD_BACK__ = this.handleAndroidBack;
     window.addEventListener("flb-meld-search", this.handleExternalSearch);
+    // The transport buttons of the widgets, of the Android notification and
+    // of the system media session come here while a Meld track is loaded.
+    this.releaseMediaAction = setMediaActionOverride((action, position) =>
+      this.handleMediaAction(action, position)
+    );
     const pendingSearch = window.__FLB_MELD_PENDING_SEARCH__;
     if (pendingSearch) {
       delete window.__FLB_MELD_PENDING_SEARCH__;
@@ -612,6 +620,10 @@ export default {
     }
     window.removeEventListener("flb-meld-search", this.handleExternalSearch);
     this.stopPlayback();
+    if (this.releaseMediaAction) {
+      this.releaseMediaAction();
+      this.releaseMediaAction = null;
+    }
   },
   methods: {
     notify(title, subTitle, type = "normal") {
@@ -929,6 +941,97 @@ export default {
       });
       this.$store.commit("setPlayingState", false);
     },
+    /**
+     * The Meld track shaped like the local one, so the Windows widgets, the
+     * system media session and the Android notification can all read it the
+     * same way they read a track from the library.
+     */
+    buildTrackInfo() {
+      const track = this.nowPlaying;
+      if (!track) return null;
+      return {
+        ...track,
+        defaultTitle: track.title || "",
+        defaultArtist: track.artists || track.subtitle || "",
+        album: track.album || "",
+        albumArt: track.thumbnail || "",
+        duration: this.duration || secondsFromDuration(track.duration),
+      };
+    },
+    /** The YouTube iframe has no <audio>, so its clock is read from the API. */
+    readMeldPosition() {
+      let position = this.position;
+      let duration = this.duration;
+      const player = this.ytPlayer;
+      try {
+        if (player && typeof player.getCurrentTime === "function") {
+          const current = player.getCurrentTime();
+          const total = player.getDuration();
+          if (Number.isFinite(current)) position = current;
+          if (Number.isFinite(total) && total > 0) duration = total;
+        }
+      } catch (error) {
+        // The iframe can be detached between two reads.
+      }
+      return { position, duration };
+    },
+    /**
+     * Publishes the Meld playback to the Windows widgets, to the system media
+     * session and to the Android notification, handing over a live clock so
+     * the periodic resync does not push a stale position.
+     */
+    syncMediaInfo(playing = this.playing) {
+      const track = this.buildTrackInfo();
+      if (!track) {
+        this.restoreLocalMediaInfo();
+        return;
+      }
+      const { position, duration } = this.readMeldPosition();
+      updateMediaInfo(track, playing, {
+        position,
+        duration,
+        readPosition: () => this.readMeldPosition(),
+      });
+    },
+    /** Gives the media session back to the local player when Meld is done. */
+    restoreLocalMediaInfo() {
+      const playback = this.$store.state.PlaybackManger;
+      const local = playback.playingTrackInfo && playback.playingTrackInfo.track;
+      if (local) updateMediaInfo(local, !!playback.audioState.playing);
+      else updateMediaInfo(null, false);
+    },
+    /** Meld owns the buttons only while its track is the one making sound. */
+    ownsMediaSession() {
+      if (!this.nowPlaying) return false;
+      const localPlaying = this.$store.state.PlaybackManger.audioState.playing;
+      return this.playing || !localPlaying;
+    },
+    /**
+     * Transport buttons from the Windows widgets, the Android media
+     * notification and the system media session. Returning false while Meld
+     * is idle lets them fall through to the local player.
+     */
+    handleMediaAction(action, position) {
+      if (!this.ownsMediaSession()) return false;
+      if (action === "seek") {
+        if (Number.isFinite(position)) this.seekToValue(position);
+        return true;
+      }
+      if (action === "play") {
+        if (!this.playing) this.togglePlayback();
+      } else if (action === "pause") {
+        if (this.playing) this.togglePlayback();
+      } else if (action === "toggle") {
+        this.togglePlayback();
+      } else if (action === "next") {
+        this.nextTrack();
+      } else if (action === "previous" || action === "prev") {
+        this.previousTrack();
+      } else if (action === "stop") {
+        this.stopPlayback();
+      }
+      return true;
+    },
     playAll(tracks) {
       const playable = (tracks || []).filter(
         (track) => track.kind === "song" && track.videoId
@@ -962,6 +1065,9 @@ export default {
         newValue: true,
       });
       this.pauseLocalPlayback();
+      // The local player pushed its own state when it was paused; Meld takes
+      // the media session over right after.
+      this.syncMediaInfo(true);
       this.$nextTick(() => this.loadYouTubeVideo(track.videoId));
     },
     async loadYouTubeVideo(videoId) {
@@ -1024,8 +1130,10 @@ export default {
       if (event.data === 1) {
         this.playing = true;
         this.playerError = "";
+        this.syncMediaInfo(true);
       } else if (event.data === 2) {
         this.playing = false;
+        this.syncMediaInfo(false);
       } else if (event.data === 0) {
         this.nextTrack();
       }
@@ -1067,13 +1175,18 @@ export default {
         this.ytPlayer.playVideo();
         this.playing = true;
       }
+      this.syncMediaInfo();
     },
     seekTo(event) {
-      const value = Number(event.target.value) || 0;
-      this.position = value;
+      this.seekToValue(event.target.value);
+    },
+    seekToValue(value) {
+      const position = Number(value) || 0;
+      this.position = position;
       if (this.ytPlayer && typeof this.ytPlayer.seekTo === "function") {
-        this.ytPlayer.seekTo(value, true);
+        this.ytPlayer.seekTo(position, true);
       }
+      this.syncMediaInfo();
     },
     nextTrack() {
       if (!this.queue.length) return;
@@ -1085,6 +1198,7 @@ export default {
       if (this.position > 4 && this.ytPlayer) {
         this.ytPlayer.seekTo(0, true);
         this.position = 0;
+        this.syncMediaInfo();
         return;
       }
       const previous =
@@ -1114,6 +1228,8 @@ export default {
         property: "meldPlaying",
         newValue: false,
       });
+      // The widgets and the Android notification go back to the local player.
+      this.restoreLocalMediaInfo();
     },
     closePlayer() {
       this.stopPlayback();

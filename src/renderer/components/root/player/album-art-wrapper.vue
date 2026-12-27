@@ -15,8 +15,8 @@ import ColorThief from "./color-thief.min.js";
 
 export default {
   computed: {
-    dynamicAccentColor() {
-      return this.$store.state.SettingsManager.settings.dynamicAccentColor;
+    accentMode() {
+      return this.$store.state.SettingsManager.settings.accentMode;
     },
     presetAccentColor() {
       return this.$store.state.SettingsManager.settings.accentColor;
@@ -41,13 +41,30 @@ export default {
     presetAccentColor(newAccent) {
       this.recolorDefaultAlbumArt(parseInt(newAccent.replace("accent_", "")));
     },
-    dynamicAccentColor() {
+    accentMode() {
       this.setThemeColor();
     },
   },
   methods: {
     setThemeColor() {
-      if (this.dynamicAccentColor) {
+      if (this.accentMode === "album") {
+        const art = document.querySelector("#playing_track_album_art");
+        // The palette needs decoded pixels: while the cover is still loading
+        // the extraction fails, so the attempt is redone once it is ready.
+        if (art && (!art.complete || !art.naturalWidth)) {
+          if (!art.flbPaletteRetry) {
+            art.flbPaletteRetry = true;
+            art.addEventListener(
+              "load",
+              () => {
+                art.flbPaletteRetry = false;
+                this.setThemeColor();
+              },
+              { once: true }
+            );
+          }
+          return;
+        }
         setTimeout(async () => {
           try {
             const palette = await ColorThief.prototype.getPalette(
@@ -72,7 +89,7 @@ export default {
     },
     recolorDefaultAlbumArt(index) {
       //only recolor when dc is off
-      if (!this.dynamicAccentColor) {
+      if (this.accentMode !== "album") {
         const accentColorHues = [231, 268, 298, 38, 169, 27, 193, 328, 0, 19];
         const hueToApply = accentColorHues[index];
 

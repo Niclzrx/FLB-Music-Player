@@ -262,7 +262,7 @@
 <script>
 import { mapActions, mapMutations } from "vuex";
 import { isMobileApp } from "@/platform/ipc";
-import { setMobileMediaActionHandler } from "@/platform/mobile-ipc";
+import { dispatchMediaAction } from "@/renderer/global-activities/media-controller";
 import { sendMessageToNode, toFileUrl } from "@/renderer/utils";
 import { initializeAudio } from "../equalizer/equalizer";
 /* eslint-disable */
@@ -294,7 +294,6 @@ export default {
       mobilePreviewHold: false,
       mobileMenuBlockedUntil: 0,
       suppressMobileHandleClick: false,
-      mobileMediaActionUnsubscribe: null,
       fullPullStartY: null,
       fullPullDy: 0,
       fullPullActive: false,
@@ -523,15 +522,6 @@ export default {
       // the player was opened a fraction of a second ago.
       this.mobileMenuOpen = !this.mobileMenuOpen;
     },
-    handleMobileMediaAction(action) {
-      if (action === "toggle") this.toggleIsPlaying();
-      else if (action === "play") {
-        if (!this.audioState.playing) this.toggleIsPlaying();
-      } else if (action === "pause") {
-        if (this.audioState.playing) this.toggleIsPlaying();
-      } else if (action === "next") this.determineNextTrack("next");
-      else if (action === "previous") this.determineNextTrack("prev");
-    },
     togglePlayerMode() {
       this.resetMobilePlayerDrag();
       document.body.classList.toggle("fullScreenPlayingPane");
@@ -727,37 +717,14 @@ export default {
       }
     });
     document.querySelector("body").classList.add("playingPaneLoaded");
-    if (this.isMobile) {
-      this.mobileMediaActionUnsubscribe = setMobileMediaActionHandler((action) =>
-        this.handleMobileMediaAction(action)
-      );
-    }
 
     const actionHandlers = [
-      [
-        "play",
-        () => {
-          if (!this.audioState.playing) this.toggleIsPlaying();
-        },
-      ],
-      [
-        "pause",
-        () => {
-          if (this.audioState.playing) this.toggleIsPlaying();
-        },
-      ],
-      [
-        "previoustrack",
-        () => {
-          this.determineNextTrack("prev");
-        },
-      ],
-      [
-        "nexttrack",
-        () => {
-          this.determineNextTrack("next");
-        },
-      ],
+      // Routed instead of handled here: while Meld owns the session these
+      // buttons belong to its YouTube player, not to the local one.
+      ["play", () => dispatchMediaAction("play")],
+      ["pause", () => dispatchMediaAction("pause")],
+      ["previoustrack", () => dispatchMediaAction("previous")],
+      ["nexttrack", () => dispatchMediaAction("next")],
     ];
     for (const [action, handler] of actionHandlers) {
       try {
@@ -773,10 +740,6 @@ export default {
     if (this.mobileClockAudio && this.mobileClockHandler) {
       this.mobileClockAudio.removeEventListener("timeupdate", this.mobileClockHandler);
       this.mobileClockAudio.removeEventListener("loadedmetadata", this.mobileClockHandler);
-    }
-    if (this.mobileMediaActionUnsubscribe) {
-      this.mobileMediaActionUnsubscribe();
-      this.mobileMediaActionUnsubscribe = null;
     }
     // Never leave the shell stuck in full-player mode without a player.
     if (this.isMobile) {

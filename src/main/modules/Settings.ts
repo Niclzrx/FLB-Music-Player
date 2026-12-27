@@ -10,7 +10,9 @@ export class Settings {
     defaultTab: "Home",
     theme: "fancy",
     accentColor: "accent_0",
-    dynamicAccentColor: false,
+    accentMode: "preset",
+    accentWheelColor: "#4db6ac",
+    wallpaperMotion: false,
     volume: 1,
     volumeBoost: false,
     foldersToScan: [paths.musicFolder],
@@ -18,6 +20,7 @@ export class Settings {
     language: "en",
     wallpaperMode: "dynamic",
     wallpaperImage: "",
+    wallpaperKind: "image",
   };
   constructor() {
     if (fs.existsSync(paths.settingsLocation)) {

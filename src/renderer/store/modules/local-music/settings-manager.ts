@@ -22,7 +22,9 @@ const state = {
     defaultTab: 'Tracks',
     theme: 'Fancy',
     accentColor: 'accent_blue',
-    dynamicAccentColor: false,
+    accentMode: 'preset',
+    accentWheelColor: '#4db6ac',
+    wallpaperMotion: false,
     volume: 1,
     volumeBoost: false,
     scannedFolders: [],
@@ -30,6 +32,7 @@ const state = {
     language: 'en',
     wallpaperMode: 'dynamic',
     wallpaperImage: '',
+    wallpaperKind: 'image',
   }
 };
 const mutations = {
@@ -41,10 +44,19 @@ const mutations = {
     }
     sendMessageToNode('updateSettings', state.settings);
   },
-  restoreSettings (state: any, payload: SettingsType) {
+  restoreSettings (state: any, payload: SettingsType & { dynamicAccentColor?: boolean }) {
+    // dynamicAccentColor was replaced by accentMode: settings files saved by
+    // older versions only store the boolean, so the mode is derived from it
+    // before the merge and the obsolete key is dropped so it never gets
+    // written back to the file
+    const migrated = { ...payload };
+    if (!migrated.accentMode) {
+      migrated.accentMode = migrated.dynamicAccentColor ? 'album' : 'preset';
+    }
+    delete migrated.dynamicAccentColor;
     // the settings of an older version do not have every option, the missing
-    // ones keep their default value
-    state.settings = { ...state.settings, ...payload };
+    // ones (accentWheelColor, wallpaperMotion, ...) keep their default value
+    state.settings = { ...state.settings, ...migrated };
     currentLanguage.value = state.settings.language || 'en';
   },
   setScannedFolders (state: any, payload: Array<FolderInfoType>) {

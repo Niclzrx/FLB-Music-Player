@@ -68,17 +68,27 @@ let mobileMediaListener: Promise<{ remove: () => void } | undefined> | null = nu
  */
 export function updateMobileMediaNotification(
   track: TrackType | null,
-  playing: boolean
+  playing: boolean,
+  playback?: { position?: number; duration?: number }
 ): void {
   const requestSequence = ++mediaNotificationSequence;
   if (!track || !track.defaultTitle) {
     MediaNotification.clear().catch(() => undefined);
     return;
   }
+  // The YouTube player of Meld has no <audio> element, so it hands its own
+  // clock over instead of letting the notification read a missing one.
   const audio = document.querySelector("audio");
-  const position = audio && Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+  const position =
+    playback && Number.isFinite(playback.position)
+      ? Number(playback.position)
+      : audio && Number.isFinite(audio.currentTime)
+      ? audio.currentTime
+      : 0;
   const duration =
-    audio && Number.isFinite(audio.duration) && audio.duration > 0
+    playback && Number.isFinite(playback.duration) && Number(playback.duration) > 0
+      ? Number(playback.duration)
+      : audio && Number.isFinite(audio.duration) && audio.duration > 0
       ? audio.duration
       : Number(track.duration) || 0;
 
@@ -566,7 +576,9 @@ const defaultSettings: any = {
   defaultTab: "Home",
   theme: "fancy",
   accentColor: "accent_0",
-  dynamicAccentColor: false,
+  accentMode: "preset",
+  accentWheelColor: "#4db6ac",
+  wallpaperMotion: false,
   volume: 1,
   volumeBoost: false,
   foldersToScan: [],
@@ -575,6 +587,7 @@ const defaultSettings: any = {
   language: "en",
   wallpaperMode: "dynamic",
   wallpaperImage: "",
+  wallpaperKind: "image",
 };
 
 async function initializeApp() {

@@ -23,11 +23,16 @@
   </div>
 </template>
 <script>
-import { ipcRenderer } from "@/platform/ipc";
+import { ipcRenderer, isMobileApp } from "@/platform/ipc";
 import { mapActions, mapMutations } from "vuex";
 import { removeDuplicates } from "@/shared-utils";
 import { sendMessageToNode } from "@/renderer/utils";
 import { initMediaSession } from "@/renderer/utils/mediaSession";
+import {
+  dispatchMediaAction,
+  setDefaultMediaActionHandler,
+} from "@/renderer/global-activities/media-controller";
+import { setMobileMediaActionHandler } from "@/platform/mobile-ipc";
 
 export default {
   name: "IpcListener",
@@ -36,6 +41,8 @@ export default {
       statsSent: false,
       queuePushTimer: null,
       partyPositionTimer: null,
+      releaseMediaAction: null,
+      releaseMobileMediaAction: null,
     };
   },
   methods: {
@@ -111,6 +118,43 @@ export default {
       this.queuePushTimer = setTimeout(() => {
         ipcRenderer.send("partyQueueUpdate", this.buildPartySnapshot());
       }, 250);
+    },
+    /**
+     * Transport buttons pressed in the Windows widgets, in the media flyout,
+     * on the keyboard media keys, in the Android media notification or in the
+     * system media session. This is the local player's half of the answer: a
+     * player that owns the session (Meld) is asked first and takes the action
+     * when it has a track loaded.
+     */
+    handleMediaAction(action, position) {
+      if (!action) return;
+      const playback = this.$store.state.PlaybackManger;
+      const audio = document.querySelector("audio");
+      if (action === "seek") {
+        if (audio && Number.isFinite(position)) {
+          audio.currentTime = position;
+        }
+        return;
+      }
+      if (!playback.playingTrackInfo.track) return;
+      const playing = playback.audioState.playing;
+      if (action === "play") {
+        if (!playing) this.$store.dispatch("toggleIsPlaying");
+      } else if (action === "pause" || action === "stop") {
+        if (playing) this.$store.dispatch("toggleIsPlaying");
+        if (action === "stop" && audio) audio.currentTime = 0;
+      } else if (action === "toggle") {
+        this.$store.dispatch("toggleIsPlaying");
+      } else if (action === "next") {
+        this.$store.dispatch("determineNextTrack", "next");
+      } else if (action === "previous" || action === "prev") {
+        this.$store.dispatch("determineNextTrack", "prev");
+      }
+    },
+    /** Buttons of the Windows widgets, forwarded by the native SMTC helper. */
+    handleSmtcAction(payload) {
+      if (!payload || !payload.action) return;
+      dispatchMediaAction(payload.action, payload.position);
     },
   },
   computed: {
@@ -359,22 +403,40 @@ export default {
       );
     }
 
-    window.addEventListener('media-session-play', () => {
-      const btn = document.querySelector('#toggle_play');
-      if (btn) btn.click();
+    // The system media session answers through the same router as the
+    // Windows widgets, so a player that owns the session (Meld) gets these
+    // too instead of the local player always winning.
+    const sessionActions = {
+      "media-session-play": "play",
+      "media-session-pause": "pause",
+      "media-session-prev": "previous",
+      "media-session-next": "next",
+      "media-session-stop": "stop",
+    };
+    for (const [eventName, action] of Object.entries(sessionActions)) {
+      window.addEventListener(eventName, () => dispatchMediaAction(action));
+    }
+
+    // Transport buttons of the Windows widgets (Rainmeter, media flyout,
+    // keyboard media keys), forwarded by the native SMTC helper.
+    ipcRenderer.on('smtcAction', (event, payload) => {
+      this.handleSmtcAction(payload);
     });
-    window.addEventListener('media-session-pause', () => {
-      const btn = document.querySelector('#toggle_play');
-      if (btn) btn.click();
-    });
-    window.addEventListener('media-session-prev', () => {
-      const btn = document.querySelector('#skip_prev');
-      if (btn) btn.click();
-    });
-    window.addEventListener('media-session-next', () => {
-      const btn = document.querySelector('#skip_next');
-      if (btn) btn.click();
-    });
+
+    // One registration for the whole app: the local player answers unless a
+    // view has taken the session over.
+    this.releaseMediaAction = setDefaultMediaActionHandler((action, position) =>
+      this.handleMediaAction(action, position)
+    );
+    if (isMobileApp) {
+      this.releaseMobileMediaAction = setMobileMediaActionHandler((action) =>
+        dispatchMediaAction(action)
+      );
+    }
+  },
+  beforeDestroy() {
+    if (this.releaseMediaAction) this.releaseMediaAction();
+    if (this.releaseMobileMediaAction) this.releaseMobileMediaAction();
   },
 };
 </script>
