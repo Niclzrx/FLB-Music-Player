@@ -2,8 +2,11 @@
   <div class="album_art_wrapper">
     <img
       id="playing_track_album_art"
+      :key="albumArt"
       class="album_art round15"
       :src="albumArt"
+      alt=""
+      @load="onArtLoaded"
       @click="$emit('togglePlayerMode')"
     />
   </div>
@@ -46,6 +49,10 @@ export default {
     },
   },
   methods: {
+    onArtLoaded() {
+      this.setThemeColor();
+      this.recolorDefaultAlbumArt(parseInt(this.presetAccentColor.replace("accent_", "")));
+    },
     setThemeColor() {
       if (this.accentMode === "album") {
         const art = document.querySelector("#playing_track_album_art");
@@ -147,9 +154,19 @@ export default {
   transition: none;
   .album_art {
     position: absolute;
+    width: 100%;
     height: 100%;
-    left: 50%;
-    transform: translateX(-50%);
+    inset: 0;
+    object-fit: cover;
+    border-radius: inherit;
+    animation: playerCoverIn .25s ease both;
   }
+}
+@keyframes playerCoverIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .album_art_wrapper .album_art { animation: none; }
 }
 </style>

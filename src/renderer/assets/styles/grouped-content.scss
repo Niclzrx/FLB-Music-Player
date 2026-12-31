@@ -28,6 +28,9 @@
   border-radius: 10px;
   font-size: 0.8em;
   background-color: rgba(0, 0, 0, 0.39);
+  // One badge per card means 140+ surfaces to resample on a page of albums,
+  // so the "light mode" setting drops this blur; the flat fill alone keeps
+  // the number readable over any cover.
   backdrop-filter: blur(10px);
 }
 

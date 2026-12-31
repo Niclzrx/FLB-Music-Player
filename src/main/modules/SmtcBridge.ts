@@ -214,7 +214,9 @@ export function startSmtcBridge(forward: (channel: string, payload: any) => void
   }
 
   try {
-    bridge = spawn(executable, [], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+    // The path of the player tells the helper which icon the shell should
+    // draw next to its name on the media card and in the toasts.
+    bridge = spawn(executable, [process.execPath], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
   } catch (error) {
     console.log("Could not start the SMTC bridge", error);
     bridge = null;

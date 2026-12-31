@@ -20,6 +20,7 @@
 
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Web.Script.Serialization;
 using Windows.Media;
@@ -28,6 +29,49 @@ using Windows.Storage.Streams;
 
 class SmtcBridge
 {
+    // The installer's appId. The media card and the toasts look this id up in
+    // the registry (Software\Classes\AppUserModelId) to show the name and the
+    // logo of the player.
+    const string AppId = "com.flb.flbmusic";
+    const string DisplayName = "FLB Music";
+
+    // The player's executable, passed on the command line.
+    static string PlayerIcon;
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
+
+    /**
+     * Registers this player with the shell, so the media card and the toasts
+     * show "FLB Music" with its logo instead of an unknown application. The
+     * installer's shortcut ships without the AppUserModelID property, so the
+     * registry is what the shell has to resolve the name and the icon from.
+     */
+    static void IdentifyApp()
+    {
+        // The registry: the shell reads it when no shortcut carries the id,
+        // and unlike the shortcut it is always writable.
+        try
+        {
+            using (Microsoft.Win32.RegistryKey registry =
+                Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Classes\AppUserModelId\" + AppId))
+            {
+                if (registry != null)
+                {
+                    registry.SetValue("DisplayName", DisplayName);
+                    // The icon of the player: the shell draws it on the card
+                    // and in the toasts that carry this id.
+                    registry.SetValue("IconUri",
+                        PlayerIcon ?? System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName);
+                }
+            }
+        }
+        catch (Exception error)
+        {
+            Emit("{\"type\":\"log\",\"msg\":\"identify-registry " + Escape(error.Message) + "\"}");
+        }
+    }
+
     static readonly object Gate = new object();
     static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
 
@@ -313,8 +357,24 @@ class SmtcBridge
         }
     }
 
-    static void Main()
+    static void Main(string[] args)
     {
+        // The player passes its own path: that is the icon the shell draws
+        // beside the name on the media card and in the toasts.
+        if (args.Length > 0 && File.Exists(args[0])) PlayerIcon = args[0];
+
+        try
+        {
+            // Before any media source is published: the SMTC session of this
+            // process is named after the process AppUserModelID.
+            SetCurrentProcessExplicitAppUserModelID(AppId);
+        }
+        catch (Exception) { }
+        // The shell registration does not have to hold up the first update.
+        System.Threading.Thread identify = new System.Threading.Thread(IdentifyApp);
+        identify.IsBackground = true;
+        identify.Start();
+
         try
         {
             Console.InputEncoding = Encoding.UTF8;

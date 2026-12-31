@@ -28,6 +28,7 @@ import { mapActions, mapMutations } from "vuex";
 import { removeDuplicates } from "@/shared-utils";
 import { sendMessageToNode } from "@/renderer/utils";
 import { initMediaSession } from "@/renderer/utils/mediaSession";
+import { applyEqualizerSettings } from "@/renderer/components/root/equalizer/equalizer";
 import {
   dispatchMediaAction,
   setDefaultMediaActionHandler,
@@ -56,6 +57,7 @@ export default {
       "restoreRecentlyPlayed",
       "restorePlaylists",
       "restoreSettings",
+      "restoreEqualizer",
       "setScannedFolders",
       "setPlayStats",
       "pushNotification",
@@ -285,6 +287,12 @@ export default {
     });
     ipcRenderer.on("userSettings", (e, payload) => {
       this.restoreSettings(payload);
+      // the equalizer keeps its own module, the bands and the effects it
+      // saved travel inside the settings file
+      this.restoreEqualizer(payload);
+      // the widget that reacts to these settings only exists once a track is
+      // loaded, so the graph is brought up to date right here
+      applyEqualizerSettings(payload);
     });
     ipcRenderer.on("foldersToScan", (e, folders) => {
       this.setScannedFolders(folders);

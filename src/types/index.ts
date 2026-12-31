@@ -203,6 +203,22 @@ export interface SettingsType {
   wallpaperMode: WallpaperModeType;
   wallpaperImage: string;
   wallpaperKind: WallpaperKindType;
+  /**
+   * Drops the surfaces that cost a repaint of everything behind them (the
+   * blur on every card badge, the heavy page transitions) on machines that
+   * cannot keep up. The look stays on by default.
+   */
+  lightMode: boolean;
+  /** Gain of each equalizer band, in dB, saved so the sound survives a restart. */
+  equalizerBands: number[];
+  /** Name of the preset the bands were left under. */
+  equalizerPreset: string;
+  /** Reverb mix, 0 (dry) to 1 (only reverberation). */
+  reverbMix: number;
+  /** How long the synthetic room rings, in seconds. */
+  reverbDecay: number;
+  /** The orbiting spatial effect of the equalizer. */
+  spatialSound: boolean;
 }
 
 export type WallpaperModeType = "dynamic" | "fixed";

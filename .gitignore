@@ -30,5 +30,8 @@ pnpm-debug.log*
 #Electron-builder output
 /dist_electron
 
+# Rust scanner build output (the binary is committed in resources/win)
+/native/scanner/target/
+
 electron.zip
 electron_temp/

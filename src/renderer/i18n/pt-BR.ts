@@ -207,6 +207,9 @@ export default {
   "settings.requestFeature": "Sugerir uma_funcionalidade 💡",
   "settings.reportBug": "Reportar um Bug 🐛",
   "settings.volumeBoost": "Boost de Volume (200%)",
+  "settings.lightMode": "Modo leve",
+  "settings.lightModeHint":
+    "Usa superfícies opacas e transições mais leves para melhorar o desempenho",
   "settings.removedFolder": "Pasta removida: {path}",
   "settings.folderRemovedHint":
     "As faixas desta pasta não serão carregadas",
@@ -357,6 +360,10 @@ export default {
   "equalizer.preset.jazz": "Jazz",
   "equalizer.preset.pop": "Pop",
   "equalizer.preset.rock": "Rock",
+  "equalizer.reverb": "Reverb",
+  "equalizer.room": "Tamanho da sala",
+  "equalizer.spatial": "Espacial",
+  "equalizer.advanced": "Opções avançadas",
 
   "onboard.welcome": "Bem-vindo ao FLB Music",
   "onboard.tagline": "Beleza💖, Simplicidade🌿, Funcionalidade⚙",

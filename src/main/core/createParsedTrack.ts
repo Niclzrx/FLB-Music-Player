@@ -12,6 +12,13 @@ interface ParsedTags {
   album?: string | null;
   duration?: number | null;
   pictures: any[];
+  /**
+   * Set when the cover art was already extracted somewhere else (the Rust
+   * side car writes it itself). Absent means "look for it in the tags".
+   */
+  albumArt?: string;
+  /** Creation time of the file, when the caller already knows it. */
+  dateAdded?: number;
 }
 
 /**
@@ -116,8 +123,14 @@ async function extractCoverArt(
   return "";
 }
 
-export async function createParsedTrack(
-  fileLocation: string
+/**
+ * Turns whatever the tag reader found into the track shape the rest of the
+ * app expects. Shared by the JavaScript reader and the Rust side car so both
+ * produce exactly the same library.
+ */
+export async function finalizeTrack(
+  fileLocation: string,
+  tags: ParsedTags
 ): Promise<TrackType> {
   const track: TrackType = {
     r_fileLocation: "",
@@ -143,9 +156,6 @@ export async function createParsedTrack(
   track.fileLocation = fileLocation;
   track.r_fileLocation = "file://" + fileLocation;
   track.fileName = path.parse(fileLocation).name;
-  console.log("Parsing: " + track.fileName);
-
-  const tags = await readTags(fileLocation);
 
   track.title = tags.title || null;
   track.extractedTitle = extractTitleAndArtist(track.fileName).title;
@@ -161,14 +171,29 @@ export async function createParsedTrack(
   track.duration = tags.duration || 0;
   track.formattedLength = formatTime(track.duration);
 
-  track.albumArt = await extractCoverArt(fileLocation, tags.pictures);
+  track.albumArt =
+    typeof tags.albumArt === "string"
+      ? tags.albumArt
+      : await extractCoverArt(fileLocation, tags.pictures);
 
-  try {
-    const stats = fs.statSync(track.fileLocation);
-    track.dateAdded = stats.ctimeMs;
-  } catch (error) {
-    track.dateAdded = Date.now();
+  if (tags.dateAdded) {
+    track.dateAdded = tags.dateAdded;
+  } else {
+    try {
+      const stats = fs.statSync(track.fileLocation);
+      track.dateAdded = stats.ctimeMs;
+    } catch (error) {
+      track.dateAdded = Date.now();
+    }
   }
 
   return track;
+}
+
+export async function createParsedTrack(
+  fileLocation: string
+): Promise<TrackType> {
+  console.log("Parsing: " + path.parse(fileLocation).name);
+  const tags = await readTags(fileLocation);
+  return finalizeTrack(fileLocation, tags);
 }

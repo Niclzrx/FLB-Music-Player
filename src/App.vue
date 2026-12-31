@@ -7,6 +7,7 @@
       miniMode ? 'miniMode' : '',
       isMobile ? 'mobileMode' : '',
       hasFixedWallpaper ? 'hasFixedWallpaper' : '',
+      settings.lightMode ? 'lightMode' : '',
     ]"
     @click="cleanUp"
   >
@@ -347,6 +348,37 @@ body {
    theme, including the light theme that normally paints #app white. */
 #app.hasFixedWallpaper {
   background: transparent !important;
+}
+/* Use solid surfaces in light mode to avoid backdrop resampling. */
+#app.lightMode {
+  --optimizedSurface: color-mix(in srgb, var(--appBackground) 90%, var(--textColor));
+  .tracksCount,
+  #card_playBt,
+  .searchResults,
+  .blurred_bg,
+  .blurred_bg[class*="blur"],
+  [style*="backdrop-filter"] {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background-color: var(--optimizedSurface) !important;
+  }
+  /* The page changes become a plain fade: no travel, no repaint of a
+     moving layer over the whole viewport. */
+  .animated {
+    animation-duration: 0.12s !important;
+    animation-delay: 0s !important;
+  }
+  .slideInUp,
+  .slideOutDown,
+  .fadeInUp,
+  .fadeOutDown,
+  .slideInRight,
+  .slideOutLeft {
+    animation-name: fadeIn !important;
+  }
+  * {
+    scroll-behavior: auto;
+  }
 }
 ::-webkit-scrollbar {
   background: rgba(0, 0, 0, 0);
@@ -1304,7 +1336,7 @@ body {
     left: auto;
     right: 12px;
     bottom: calc(12px + env(safe-area-inset-bottom));
-    width: min(300px, calc(100vw - 24px));
+    width: min(380px, calc(100vw - 24px));
     max-height: calc(100dvh - 24px - env(safe-area-inset-bottom));
   }
   /* Landscape phones keep the cover on the left and the time/controls on the

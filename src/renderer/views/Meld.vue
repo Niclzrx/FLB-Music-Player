@@ -374,7 +374,7 @@
       </template>
     </main>
 
-    <div class="meldYouTubeHostWrap" aria-hidden="true">
+    <div v-show="nowPlaying" class="meldYouTubeHostWrap">
       <div ref="ytPlayerHost" class="meldYouTubeHost" />
     </div>
 
@@ -478,6 +478,22 @@ import { currentLanguage } from "@/renderer/store/modules/local-music/settings-m
 
 let youtubeApiPromise = null;
 
+function googlePlaylistItems(result, tracks = false) {
+  return (result.items || []).map(item => {
+    const s = item.snippet || {};
+    const thumbnail = (s.thumbnails && (s.thumbnails.medium || s.thumbnails.default) || {}).url || "";
+    if (tracks) {
+      const videoId = s.resourceId && s.resourceId.videoId;
+      if (!videoId || s.title === "Private video" || s.title === "Deleted video") return null;
+      return { kind: "song", id: videoId, videoId, title: s.title, subtitle: s.videoOwnerChannelTitle || s.channelTitle || "",
+        artists: s.videoOwnerChannelTitle || s.channelTitle || "", album: "", duration: "", thumbnail, playlistId: "" };
+    }
+    const id = item.id;
+    return { kind: "playlist", id, title: s.title, subtitle: s.channelTitle || "", thumbnail,
+      browseId: "google-playlist:" + id, params: "" };
+  }).filter(Boolean);
+}
+
 function loadYouTubeApi() {
   const win = window;
   if (win.YT && win.YT.Player) return Promise.resolve(win.YT);
@@ -572,6 +588,7 @@ export default {
       showAccount: false,
       cookie: "",
       signedIn: false,
+      googleSignedIn: false,
       cookieDraft: "",
       loginBusy: false,
       queue: [],
@@ -591,6 +608,11 @@ export default {
   mounted() {
     this.cookie = getStoredMeldCookie();
     this.signedIn = hasMeldSessionCookie(this.cookie);
+    if (!this.isMobile) {
+      ipcRenderer.invoke("meldGoogleStatus").then(active => {
+        if (active && this.alive) { this.googleSignedIn = true; this.signedIn = true; }
+      }).catch(() => {});
+    }
     this.$store.commit("UIcontrollerSetPropertyValue", {
       property: "currentPage",
       newValue: "FLBing",
@@ -671,7 +693,7 @@ export default {
       this.activeTab = "library";
       this.navHistory = [];
       this.error = "";
-      if (!this.cookie) {
+      if (!this.cookie && !this.googleSignedIn) {
         this.loading = false;
         this.shelves = [];
         this.libraryRequiresLogin = true;
@@ -679,7 +701,10 @@ export default {
       }
       this.loading = true;
       try {
-        const result = await getMeldLibrary(this.cookie, currentLanguage.value);
+        const result = this.googleSignedIn
+          ? { shelves: [{ title: this.t("meld.playlist"), subtitle: "", browseId: "", params: "",
+              items: googlePlaylistItems(await ipcRenderer.invoke("meldGoogleLibrary")) }], requiresLogin: false }
+          : await getMeldLibrary(this.cookie, currentLanguage.value);
         if (!this.alive || requestId !== this.requestId) return;
         this.shelves = result.shelves;
         this.libraryRequiresLogin = result.requiresLogin;
@@ -808,7 +833,10 @@ export default {
       this.loading = true;
       this.error = "";
       try {
-        const page = await browseMeld(
+        const page = item.browseId.startsWith("google-playlist:")
+          ? { browseId: item.browseId, title: item.title, subtitle: item.subtitle, thumbnail: item.thumbnail,
+              shelves: [], tracks: googlePlaylistItems(await ipcRenderer.invoke("meldGoogleLibrary", item.browseId.slice(16)), true) }
+          : await browseMeld(
           item.browseId,
           item.params || "",
           this.cookie,
@@ -887,17 +915,10 @@ export default {
       if (this.isMobile || this.loginBusy) return;
       this.loginBusy = true;
       try {
-        const cookie = await ipcRenderer.invoke("meldLogin");
-        if (!hasMeldSessionCookie(cookie || "")) {
-          this.notify(
-            this.t("meld.loginCancelled"),
-            this.t("meld.loginCancelledHint"),
-            "normal"
-          );
-          return;
-        }
-        storeMeldCookie(cookie);
-        this.cookie = cleanCookieInput(cookie);
+        await ipcRenderer.invoke("meldGoogleLogin");
+        clearMeldCookie();
+        this.googleSignedIn = true;
+        this.cookie = "";
         this.signedIn = true;
         this.cookieDraft = "";
         this.showAccount = false;
@@ -918,6 +939,10 @@ export default {
       }
     },
     signOut() {
+      if (this.googleSignedIn) {
+        ipcRenderer.invoke("meldGoogleLogout").catch(() => {});
+        this.googleSignedIn = false;
+      }
       clearMeldCookie();
       this.cookie = "";
       this.cookieDraft = "";
@@ -1086,7 +1111,7 @@ export default {
             : undefined;
           this.ytPlayer = new YT.Player(element, {
             width: "320",
-            height: "180",
+            height: "200",
             videoId,
             playerVars: {
               autoplay: 1,
@@ -1138,7 +1163,8 @@ export default {
         this.nextTrack();
       }
     },
-    handlePlayerError() {
+    handlePlayerError(event) {
+      console.warn("YouTube player error", event && event.data);
       this.playing = false;
       this.playerError = this.t("meld.playerUnavailable");
     },
@@ -2181,13 +2207,14 @@ export default {
 
   .meldYouTubeHostWrap {
     position: fixed;
-    right: 0;
-    bottom: 0;
-    width: 1px;
-    height: 1px;
+    z-index: 54;
+    right: 24px;
+    bottom: 100px;
+    width: 320px;
+    height: 200px;
     overflow: hidden;
-    opacity: 0;
-    pointer-events: none;
+    border-radius: 12px;
+    background: black;
   }
 
   .meldPlayerBar {

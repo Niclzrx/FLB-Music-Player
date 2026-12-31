@@ -467,6 +467,18 @@
           >
             <p>{{ t('settings.volumeBoost') }}</p>
           </div>
+          <div
+            :class="[settings.lightMode ? 'activeBtn' : '', 'switch bg1']"
+            @click="
+              setSettingValue({
+                property: 'lightMode',
+                newValue: !settings.lightMode,
+              })
+            "
+          >
+            <p>{{ t('settings.lightMode') }}</p>
+            <small class="settingHint">{{ t('settings.lightModeHint') }}</small>
+          </div>
         </div>
       </section>
       <section>

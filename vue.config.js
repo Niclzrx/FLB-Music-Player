@@ -54,12 +54,16 @@ module.exports = {
         appId: 'com.flb.flbmusic',
         productName: 'FLB Music',
         copyright: 'MIT',
-        // The native helper that publishes FLB to the Windows media widgets.
-        // It lives outside app.asar because it has to be executed.
+        // The native helpers that live outside app.asar because they have to
+        // be executed: the SMTC publisher and the Rust library scanner.
         extraResources: [
           {
             from: 'resources/win/smtc-bridge.exe',
             to: 'smtc-bridge.exe'
+          },
+          {
+            from: 'resources/win/flb-scanner.exe',
+            to: 'flb-scanner.exe'
           }
         ],
         publish: [

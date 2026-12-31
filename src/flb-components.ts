@@ -32,7 +32,6 @@ export { default as customTitleBar } from "./renderer/components/root/custom-tit
 export { default as equalizer } from "./renderer/components/root/equalizer/equalizer.vue";
 export { default as filterSlider } from "./renderer/components/root/equalizer/filter-slider.vue";
 export { default as triangleSlider } from "./renderer/components/root/equalizer/triangle-slider.vue";
-export { default as spatializer } from "./renderer/components/root/equalizer/spatializer.vue";
 export { default as feedbackWidget } from "./renderer/components/root/feedback-widget.vue";
 export { default as partyView } from "./renderer/views/party/party-view.vue";
 export { default as ipcListener } from "./renderer/components/root/ipc-listener.vue";

@@ -107,12 +107,13 @@
         <img class="album_art_blurred" :src="albumArt" />
 
         <div class="track_info" @click="handleTrackInfoTap">
-          <p class="track_title">
+          <p :key="'title-' + playingTrack.defaultTitle" class="track_title playerTrackFade">
             {{ playingTrack.defaultTitle }}
           </p>
           <p
+            :key="'artist-' + playingTrack.defaultArtist"
             :title="t('player.goToArtist')"
-            class="track_artist"
+            class="track_artist playerTrackFade"
             @click.stop="handleArtistTap"
           >
             {{ playingTrack.defaultArtist }}
@@ -688,6 +689,41 @@ export default {
         type: "normal",
       });
     },
+    /**
+     * Keyboard shortcuts of the player. A field the user can type into keeps
+     * every key for itself: the Meld search, the login box and the
+     * contenteditable panes do not carry the class of the local search, so the
+     * element itself decides here instead of a class name.
+     */
+    handleGlobalKeys(e) {
+      const active = document.activeElement;
+      const typing =
+        !!active &&
+        (active.tagName === "INPUT" ||
+          active.tagName === "TEXTAREA" ||
+          active.tagName === "SELECT" ||
+          active.isContentEditable === true);
+      if (typing) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        const toggle = document.querySelector("#toggle_play");
+        if (toggle) toggle.click();
+        return;
+      }
+      if (e.code === "ArrowLeft") {
+        this.determineNextTrack("prev");
+        return;
+      }
+      if (e.code === "ArrowRight") {
+        this.determineNextTrack("next");
+        return;
+      }
+      if (e.code === "Tab") {
+        e.preventDefault();
+        const search = document.querySelector("#search");
+        if (search) search.focus();
+      }
+    },
   },
   mounted() {
     initializeAudio()
@@ -695,27 +731,7 @@ export default {
     this.mobileFullPlayer = document.body.classList.contains("fullScreenPlayingPane");
     // the lyrics of the track that was restored with the app
     this.getLyrics();
-    window.addEventListener("keydown", (e) => {
-      if (!document.activeElement.classList.contains("inputElem")) {
-        if (e.code === "Space") {
-          e.preventDefault();
-          document.querySelector("#toggle_play").click();
-          return;
-        }
-        if (e.code === "ArrowLeft") {
-          this.determineNextTrack("prev");
-          return;
-        }
-        if (e.code === "ArrowRight") {
-          this.determineNextTrack("next");
-          return;
-        }
-        if (e.code === "Tab") {
-          e.preventDefault();
-          document.querySelector("#search").focus();
-        }
-      }
-    });
+    window.addEventListener("keydown", this.handleGlobalKeys);
     document.querySelector("body").classList.add("playingPaneLoaded");
 
     const actionHandlers = [
@@ -737,6 +753,7 @@ export default {
     }
   },
   beforeDestroy() {
+    window.removeEventListener("keydown", this.handleGlobalKeys);
     if (this.mobileClockAudio && this.mobileClockHandler) {
       this.mobileClockAudio.removeEventListener("timeupdate", this.mobileClockHandler);
       this.mobileClockAudio.removeEventListener("loadedmetadata", this.mobileClockHandler);
@@ -842,6 +859,16 @@ export default {
     }
   }
 }
+.playerTrackFade {
+  animation: playerTextIn .25s ease both;
+}
+@keyframes playerTextIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .playerTrackFade { animation: none; }
+}
 
 .center_pane_section {
   width: 60%;
@@ -889,9 +916,11 @@ export default {
   .playingPane {
     position: fixed;
     z-index: 30;
-    height: 93.5vh;
-    width: 98.5vw;
-    bottom: 10px;
+    inset: 0;
+    height: 100%;
+    width: 100%;
+    margin: 0 !important;
+    border-radius: 0;
     background: black;
     overflow: hidden;
     // drag-to-close: the pane follows the finger down from the top bar
@@ -920,8 +949,9 @@ export default {
       bottom: 300px;
       left: 50%;
       transform: translateX(-50%);
-      width: 27vw;
-      height: 27vw;
+      width: min(27vw, 48vh);
+      height: min(27vw, 48vh);
+      .album_art { object-fit: contain; }
     }
     .track_info {
       position: fixed;

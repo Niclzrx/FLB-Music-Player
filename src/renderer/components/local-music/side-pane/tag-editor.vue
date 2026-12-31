@@ -39,12 +39,17 @@
           <div class="cover-options-list">
             <div
               v-for="(opt, idx) in coverOptions"
-              :key="idx"
+              :key="opt.url || idx"
               class="cover-option"
               :class="{ selected: selectedCoverIdx === idx }"
-              @click.native="selectCoverOption(idx, opt.url)"
+              role="button"
+              tabindex="0"
+              :aria-pressed="selectedCoverIdx === idx ? 'true' : 'false'"
+              @click="selectCoverOption(idx, opt.url)"
+              @keydown.enter.prevent="selectCoverOption(idx, opt.url)"
+              @keydown.space.prevent="selectCoverOption(idx, opt.url)"
             >
-              <img :src="opt.url" class="cover-option-thumb" />
+              <img :src="opt.url" class="cover-option-thumb" alt="" />
               <div class="cover-option-info">
                 <p class="cover-option-title">{{ opt.title || 'unknown' }}</p>
                 <p class="cover-option-artist">{{ opt.artist || 'unknown' }}</p>
@@ -282,8 +287,8 @@ export default {
     margin-bottom: 5px;
   }
   #coverArtTag {
-    width: 80px;
-    height: 80px;
+    width: 112px;
+    height: 112px;
     margin: 0 auto 8px auto;
     border-radius: 12px;
     object-fit: cover;
@@ -314,18 +319,22 @@ export default {
     opacity: 0.8;
   }
   .cover-options-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    max-height: 200px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    max-height: 300px;
     overflow-y: auto;
+    padding: 3px;
   }
   .cover-option {
+    position: relative;
+    min-width: 0;
     display: flex;
-    align-items: center;
-    gap: 8px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
     padding: 6px;
-    border-radius: 8px;
+    border-radius: 12px;
     cursor: pointer;
     border: 1px solid transparent;
     transition: all 0.2s ease;
@@ -335,13 +344,18 @@ export default {
     border-color: rgba(255,255,255,0.2);
   }
   .cover-option.selected {
-    background: var(--accentColor);
+    background: rgba(128, 128, 128, 0.18);
     border-color: var(--accentColor);
   }
+  .cover-option:focus-visible {
+    outline: 2px solid var(--accentColor);
+    outline-offset: 1px;
+  }
   .cover-option-thumb {
-    width: 48px;
-    height: 48px;
-    border-radius: 6px;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    border-radius: 8px;
     object-fit: cover;
     flex-shrink: 0;
   }
@@ -373,6 +387,11 @@ export default {
     text-overflow: ellipsis;
   }
   .cover-option-check {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: var(--appBackground);
+    border-radius: 50%;
     width: 20px;
     height: 20px;
     flex-shrink: 0;
@@ -392,6 +411,25 @@ export default {
   }
   p:hover {
     border-radius: 12px;
+  }
+}
+
+@media (max-width: 700px), (hover: none) and (pointer: coarse) {
+  #app .TagEditor {
+    box-sizing: border-box;
+    top: max(12px, env(safe-area-inset-top));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: 12px;
+    right: 12px;
+    width: auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--appBackground);
+    padding: 16px;
+  }
+  #app .TagEditor .cover-options-list {
+    max-height: none;
+    overflow: visible;
   }
 }
 

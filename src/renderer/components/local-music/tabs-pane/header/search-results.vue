@@ -1,5 +1,5 @@
 <template>
-  <div class="searchResults blurred_bg blur20 no_scroll">
+  <div class="searchResults blurred_bg blur20">
     <div class="TracksResults">
       <div class="sectionHeading">
         <h3>{{ t('search.tracks') }}</h3>
@@ -32,8 +32,7 @@
       </div>
       <div
         v-if="searchResults.artists.length > 0"
-        class="grid_auto"
-        style="max-height: 37%; overflow: hidden; overflow-y: scroll"
+        class="grid_auto searchGrid"
       >
         <artist-card
           v-for="artist in searchResults.artists"
@@ -53,8 +52,7 @@
       </div>
       <div
         v-if="searchResults.albums.length > 0"
-        class="grid_auto"
-        style="max-height: 37%; overflow: hidden; overflow-y: scroll"
+        class="grid_auto searchGrid"
       >
         <album-card
           v-for="album in searchResults.albums"
@@ -106,6 +104,10 @@ export default {
   min-width: 61vw;
   max-width: 70vw;
   max-height: 85vh;
+  // The panels inside scroll on their own; without this the growing list is
+  // simply cut off at the bottom with no scrollbar at all.
+  overflow-x: hidden;
+  overflow-y: auto;
   padding: 10px;
   padding-bottom: 0px;
   border: 1px solid rgba(255, 255, 255, 0.315);
@@ -123,12 +125,23 @@ export default {
   .groupCard {
     transform: scale(0.9);
   }
+  // Artists and albums grow sideways of the tracks list; each grid scrolls
+  // inside the fixed height of the split instead of stretching the popup.
+  .searchGrid {
+    max-height: calc(40vh - 45px);
+    overflow-y: auto;
+    min-width: 0;
+  }
 }
 .halfSplit{
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap:20px;
   max-height:40vh;
+  > div {
+    padding-bottom: 0;
+    min-width: 0;
+  }
 }
 @media (max-width: 900px) {
   .searchResults {

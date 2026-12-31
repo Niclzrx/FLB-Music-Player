@@ -4,6 +4,10 @@ import { writeJsonFile } from "../utils";
 import { paths } from "./Paths";
 
 export class Settings {
+  /** One write of the file at a time, see saveSettings() */
+  private writing = false;
+  /** A save was asked for while the previous write was still running */
+  private pendingWrite = false;
   settings: SettingsType = {
     includeVideo: false,
     desktopNotifications: true,
@@ -21,8 +25,17 @@ export class Settings {
     wallpaperMode: "dynamic",
     wallpaperImage: "",
     wallpaperKind: "image",
+    lightMode: false,
+    equalizerBands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    equalizerPreset: "Normal",
+    reverbMix: 0,
+    reverbDecay: 1.5,
+    spatialSound: false,
   };
   constructor() {
+    // Guards the save: see saveSettings()
+    this.writing = false;
+    this.pendingWrite = false;
     if (fs.existsSync(paths.settingsLocation)) {
       try {
         const data = JSON.parse(
@@ -59,13 +72,33 @@ export class Settings {
     this.saveSettings();
   }
   saveSettings() {
-    fs.writeFile(
-      paths.settingsLocation,
-      JSON.stringify(this.settings),
-      (err: any) => {
-        if (err) console.log(err);
+    // Two settings changed at the same time started two writes of the same
+    // file and their buffers mixed: the file was left without a valid JSON
+    // and the app came back with the default settings. One write at a time,
+    // through a temporary file that replaces the old one in a single step,
+    // and a request that arrives while a write runs saves again when it ends.
+    if (this.writing) {
+      this.pendingWrite = true;
+      return;
+    }
+    this.writing = true;
+    const payload = JSON.stringify(this.settings);
+    const temporaryFile = paths.settingsLocation + ".tmp";
+    fs.writeFile(temporaryFile, payload, (writeError: any) => {
+      if (writeError) {
+        console.log(writeError);
+        this.writing = false;
+        return;
       }
-    );
+      fs.rename(temporaryFile, paths.settingsLocation, (renameError: any) => {
+        if (renameError) console.log(renameError);
+        this.writing = false;
+        if (this.pendingWrite) {
+          this.pendingWrite = false;
+          this.saveSettings();
+        }
+      });
+    });
   }
 
   public get getSettings(): SettingsType {

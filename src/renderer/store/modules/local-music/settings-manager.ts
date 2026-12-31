@@ -33,6 +33,12 @@ const state = {
     wallpaperMode: 'dynamic',
     wallpaperImage: '',
     wallpaperKind: 'image',
+    lightMode: false,
+    equalizerBands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    equalizerPreset: 'Normal',
+    reverbMix: 0,
+    reverbDecay: 1.5,
+    spatialSound: false,
   }
 };
 const mutations = {

@@ -1,7 +1,7 @@
 <template>
-  <div class="base_slider bg1">
+  <div class="base_slider">
     <input
-      value="0"
+      :value="-filterValue"
       min="-15"
       max="15"
       type="range"
@@ -49,12 +49,20 @@ export default {
 
 <style lang="scss">
 .base_slider {
+  // The height is a variable because the range input inside is rotated and
+  // sized from it: its width and both translate distances are derived from
+  // the same number, so changing only one of them would push the input
+  // outside the visible bar.
+  --slider-h: 200px;
   position: relative;
-  width: 30px;
-  height: 200px;
-  border-radius: 10px;
+  // slim bar: the old 30px solid pill swallowed the level inside it and
+  // read as a gray blob instead of a slider
+  width: 10px;
+  height: var(--slider-h);
+  border-radius: 6px;
   cursor: pointer;
   overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
   input {
     cursor: pointer;
     -webkit-appearance: none;
@@ -64,10 +72,12 @@ export default {
     top: 0px;
     left: 0px;
     height: 10px;
-    width: 190px;
+    width: calc(var(--slider-h) - 10px);
     background: none;
     transform-origin: center center;
-    transform: rotate(90deg) translateX(90px) translateY(90px);
+    transform: rotate(90deg)
+      translateX(calc(var(--slider-h) / 2 - 10px))
+      translateY(calc(var(--slider-h) / 2 - 10px));
     &::-webkit-range-progress {
       -webkit-appearance: none;
       width: 90px;
@@ -85,12 +95,25 @@ export default {
   }
   .base_slider_progress {
     position: absolute;
-    border-radius: 10px;
+    border-radius: 6px;
     bottom: 0px;
     left: 0px;
     height: 50%;
     background: var(--accentColor);
     width: 100%;
+    // some themes pick an accent that is nearly black and the level would
+    // vanish on the track: the bass/treble triangles get the same lift
+    filter: brightness(1.6);
+    // white line marking the level currently applied
+    &::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.92);
+    }
   }
 }
 </style>

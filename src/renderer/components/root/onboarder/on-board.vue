@@ -1,5 +1,5 @@
 <template>
-  <div class="onboard">
+  <div class="onboard" :class="{ mobileOnboard: isMobile }">
     <transition
       enter-active-class="animated slideInRight faster"
       leave-active-class="animated slideOutLeft faster"
@@ -29,8 +29,13 @@
         class="slide"
       >
         <article>
+          <div v-if="isMobile" class="mobileWelcomeArt" aria-hidden="true">
+            <div class="mobileWelcomeDisc" />
+            <img src="@img/lamma.gif" alt="" />
+          </div>
+          <p v-if="isMobile" class="mobileWelcomeBrand">FLB MUSIC</p>
           <h2>{{ t(isMobile ? 'onboard.addMusic' : 'onboard.addFolders') }}</h2>
-          <br>
+          <br v-if="!isMobile">
           <div v-if="!isMobile" class="folderBoxWrapper">
             <div
               v-for="folder in settings.foldersToScan"
@@ -329,6 +334,108 @@ export default {
         background: #0062ff !important;
       }
     }
+  }
+}
+
+/* Android welcome screen */
+#app.mobileMode .onboard.mobileOnboard {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  box-sizing: border-box;
+  padding: calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px);
+  border: 0;
+  border-radius: 0;
+  overflow-y: auto;
+  background: radial-gradient(ellipse at 15% 0%, #283668 0%, transparent 48%),
+    radial-gradient(ellipse at 100% 85%, #30214e 0%, transparent 45%), #10121d;
+  color: #f5f5ff;
+  .slide {
+    width: min(100%, 440px);
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    flex: 0 0 auto;
+    gap: 12px;
+  }
+  .slide article {
+    width: 100%;
+    padding: 0;
+    margin: 0;
+    box-sizing: border-box;
+  }
+  .mobileWelcomeArt {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: clamp(130px, 30dvh, 260px);
+    overflow: hidden;
+    isolation: isolate;
+    border-radius: 28px;
+    border: 1px solid #ffffff45;
+    background: linear-gradient(145deg, #c2e4ff, #d5c7ff 65%, #f0c5ea);
+    box-shadow: 0 18px 45px #05061655;
+    img {
+      position: relative;
+      z-index: 1;
+      height: 91%;
+      width: auto;
+      max-width: 80%;
+      object-fit: contain;
+      mix-blend-mode: multiply;
+    }
+  }
+  .mobileWelcomeDisc {
+    position: absolute;
+    width: 76%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: repeating-radial-gradient(circle, #ffffff65 0 1px, transparent 2px 10px);
+    transform: translate(28%, 15%);
+  }
+  .mobileWelcomeBrand {
+    margin: 20px 0 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .2em;
+    color: #b8bfff;
+  }
+  .slide article h2 {
+    color: #fff;
+    font-size: clamp(25px, 7vw, 34px);
+    line-height: 1.12;
+    font-weight: 700;
+    text-align: center;
+    margin: 0 0 10px;
+  }
+  .mobileOnboardHint {
+    color: #d5d5e6;
+    margin: 0 0 8px;
+    opacity: 1;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .mobileOnboardAction { width: 100%; max-width: none; margin-top: 8px; }
+  .mobileOnboardAction button {
+    min-height: 50px;
+    border-radius: 16px;
+    background: #a9b8ff;
+    color: #13172d;
+    font-weight: 700;
+  }
+  .mobileOnboardSkip {
+    position: static;
+    width: 100%;
+    min-height: 44px;
+    background: transparent;
+    border: 1px solid #ffffff32;
+    color: #e4e4f5;
+    border-radius: 16px;
   }
 }
 </style>

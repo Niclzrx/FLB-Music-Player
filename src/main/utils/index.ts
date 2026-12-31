@@ -48,12 +48,30 @@ export function deleteFile(path: string, quiet: boolean) {
   }
 }
 
+const writingFiles = new Set<string>();
+const queuedWrites = new Map<string, any>();
+
 export function writeJsonFile(filename: string, data: any) {
+  // The same file written twice at the same time mixes both buffers and
+  // leaves a broken JSON behind (this is how a library or a playlist gets
+  // lost). Only one write per file runs; a request that arrives while one is
+  // running writes the newest data as soon as the current write ends.
+  if (writingFiles.has(filename)) {
+    queuedWrites.set(filename, data);
+    return;
+  }
+  writingFiles.add(filename);
   fs.writeFile(filename, JSON.stringify(data), (err) => {
     if (err) {
       console.log("Error writing JSON file")
       console.log(err)
     };
+    writingFiles.delete(filename);
+    if (queuedWrites.has(filename)) {
+      const next = queuedWrites.get(filename);
+      queuedWrites.delete(filename);
+      writeJsonFile(filename, next);
+    }
   });
 }
 

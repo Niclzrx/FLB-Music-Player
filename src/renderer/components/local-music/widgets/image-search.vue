@@ -27,14 +27,17 @@
     <div v-if="searching" class="loadingArea">
       <div class="loadingIndicator" />
     </div>
-    <div class="image_results scroll_y pr5 ml5 mt5">
-      <img
+    <div class="image_results scroll_y">
+      <button
         v-for="cover in imageResults"
         :key="cover.url"
-        :src="cover.url"
-        class="round5"
+        type="button"
+        class="image_result"
+        :aria-label="cover.title || t('tagEditor.chooseCover')"
         @click="selectImage(cover.url)"
-      />
+      >
+        <img :src="cover.url" alt="" />
+      </button>
     </div>
   </div>
 </template>
@@ -56,18 +59,19 @@ export default {
   },
   methods: {
     ...mapMutations(["UIcontrollerToggleProperty"]),
-    searchImage() {
-      console.log("searching for image");
+    async searchImage() {
+      if (this.searching || !this.query.trim()) return;
       this.imageResults = [];
       this.searching = true;
-      fetch(`https://flb-server.onrender.com/search-image?query=${this.query}`)
-        .then((response) => response.text())
-        .then((result) => {
-          console.log(result);
-          this.imageResults = JSON.parse(result).slice(0, 10);
-        })
-        .catch((error) => console.log("error", error));
-      this.searching = false;
+      try {
+        const response = await fetch(`https://flb-server.onrender.com/search-image?query=${encodeURIComponent(this.query.trim())}`);
+        if (!response.ok) throw new Error(`Image search failed: ${response.status}`);
+        this.imageResults = (await response.json()).slice(0, 10);
+      } catch (error) {
+        console.error("Image search failed", error);
+      } finally {
+        this.searching = false;
+      }
     },
     selectImage(url) {
       this.selectedImage = url;
@@ -88,14 +92,42 @@ export default {
   .image_results {
     max-width: 100%;
     max-height: 430px;
-    border-radius: 15px;
-    img {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 4px;
+    margin-top: 10px;
+    .image_result {
       width: 100%;
+      aspect-ratio: 1;
+      border: 1px solid var(--borderColor);
+      border-radius: 12px;
+      padding: 0;
+      overflow: hidden;
+      background: var(--appBackground);
       cursor: pointer;
-      &:hover {
-        transform: scale(0.9);
-      }
+      &:focus-visible { outline: 2px solid var(--accentColor); }
+    }
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: inherit;
     }
   }
+}
+@media (max-width: 700px), (hover: none) and (pointer: coarse) {
+  #app .image_searcher {
+    box-sizing: border-box;
+    top: max(12px, env(safe-area-inset-top));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: 12px;
+    right: 12px;
+    width: auto;
+    overflow-y: auto;
+    background: var(--appBackground);
+  }
+  #app .image_searcher .image_results { max-height: none; overflow: visible; }
 }
 </style>

@@ -6,7 +6,6 @@ import {
   ipcMain,
   protocol,
   screen,
-  session,
   shell,
 } from "electron";
 import { createProtocol } from "vue-cli-plugin-electron-builder/lib";
@@ -19,8 +18,10 @@ import { paths } from "./main/modules/Paths";
 import { PlaylistsTracker } from "./main/modules/PlaylistTracker";
 import { FilesTracker } from "./main/modules/FilesTracker";
 import { PlaybackStats } from "./main/modules/PlaybackStats";
+import { registerMeldGoogleAuth } from "./main/modules/MeldGoogleAuth";
 import { Settings } from "./main/modules/Settings";
-import { createParsedTrack } from "./main/core/createParsedTrack";
+import { createParsedTrack, finalizeTrack } from "./main/core/createParsedTrack";
+import { scanWithRust } from "./main/core/rustScanner";
 import {
   deleteFile,
   downloadFile,
@@ -56,6 +57,17 @@ import { startSmtcBridge, stopSmtcBridge } from "./main/modules/SmtcBridge";
  
 console.log(paths.appFolder);
 
+// The Chromium media session reaches Windows as a second media source with no
+// working buttons, so the panel shows two players for one: the feature below
+// is what makes Chromium publish it, and the SMTC helper (which does have the
+// buttons) takes over every media key of its own.
+if (process.platform === "win32") {
+  app.commandLine.appendSwitch("disable-features", "HardwareMediaKeyHandling");
+  // Same id as the installer's appId: the Windows media card and the toasts
+  // look the id up in the Start Menu shortcut to show the FLB name and logo.
+  app.setAppUserModelId("com.flb.flbmusic");
+}
+
 dialog.showErrorBox = function (title, content) {
   sendMessageToRenderer(`dangerMsg`, `⚠Error⚠ 👉${title} ${content}`);
   console.log(`An Error Occurred ⚠`);
@@ -66,6 +78,7 @@ let appIsFocused = true;
 export const fileTracker = new FilesTracker();
 const playlistsTracker = new PlaylistsTracker();
 const playbackStats = new PlaybackStats();
+registerMeldGoogleAuth();
 const settings = new Settings();
 const usageTracker = new UsageManager();
 
@@ -102,6 +115,23 @@ async function createWindow() {
       webgl: false,
     },
   });
+
+  if (!process.env.WEBPACK_DEV_SERVER_URL) {
+    // YouTube requires the installed application's identity for embedded
+    // playback. The app:// scheme does not supply an HTTPS referrer itself.
+    win.webContents.session.webRequest.onBeforeSendHeaders(
+      { urls: ["https://www.youtube.com/embed/*", "https://www.youtube-nocookie.com/embed/*"] },
+      (details, callback) => {
+        const headers = details.requestHeaders;
+        if (details.webContentsId === win.webContents.id) {
+          const existing = Object.keys(headers).find(key => key.toLowerCase() === "referer");
+          if (existing) delete headers[existing];
+          headers.Referer = "https://com.flb.flbmusic/";
+        }
+        callback({ requestHeaders: headers });
+      }
+    );
+  }
 
   if (process.env.WEBPACK_DEV_SERVER_URL) {
     // Load the url of the dev server if in development mode
@@ -149,10 +179,6 @@ async function createWindow() {
   });
   autoUpdater.checkForUpdatesAndNotify();
 }
-if (process.platform === "win32") {
-  app.setAppUserModelId(app.getName());
-}
-
 // Quit when all windows are closed.
 app.on("window-all-closed", () => {
   // On macOS it is common for applications and their menu bar
@@ -304,71 +330,6 @@ ipcMain.handle(
     });
   }
 );
-
-/**
- * Opens the real YouTube Music site in a browser window and keeps the cookies
- * when it closes. Google can reject embedded sign-in, so the Meld account
- * panel also accepts a pasted Cookie header as a fallback.
- */
-ipcMain.handle("meldLogin", async (): Promise<string> => {
-  const partition = "persist:meld-login";
-  const authSession = session.fromPartition(partition);
-  const authWindow = new BrowserWindow({
-    width: 980,
-    height: 760,
-    parent: win,
-    modal: false,
-    title: "YouTube Music",
-    autoHideMenuBar: true,
-    webPreferences: {
-      contextIsolation: true,
-      nodeIntegration: false,
-      partition,
-    },
-  });
-  authWindow.setMenuBarVisibility(false);
-  authWindow.webContents.setUserAgent(
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-      "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-  );
-
-  let finishPromise: Promise<string> | null = null;
-  const finish = (): Promise<string> => {
-    if (finishPromise) return finishPromise;
-    finishPromise = authSession.cookies
-      .get({})
-      .then((cookies) =>
-        cookies
-          .filter((cookie) => {
-            const domain = cookie.domain || "";
-            return (
-              domain === "youtube.com" ||
-              domain.endsWith(".youtube.com") ||
-              domain.endsWith("music.youtube.com")
-            );
-          })
-          .map((cookie) => `${cookie.name}=${cookie.value}`)
-          .join("; ")
-      )
-      .catch((error) => {
-        console.log("Could not read the YouTube Music session", error);
-        return "";
-      });
-    return finishPromise;
-  };
-
-  return new Promise((resolve) => {
-    authWindow.on("close", () => {
-      finish().then(resolve);
-    });
-    authWindow.on("closed", () => {
-      finish().then(resolve);
-    });
-    authWindow.loadURL("https://music.youtube.com/").catch((error) => {
-      console.log("Could not open the YouTube Music login", error);
-    });
-  });
-});
 
 ipcMain.on("updatePlaylists", (e, payload) => {
   playlistsTracker.updatePlaylists(payload);
@@ -906,14 +867,16 @@ ipcMain.handle("partyDiscover", () => discoverPartyHost());
 
 /**
  * Parses tracks in parallel batches to speed up library scanning.
- * Each batch runs concurrently so the app does not wait for every single
- * file before starting the next one.
+ *
+ * The heavy part (reading every tag and writing every cover art) goes to the
+ * Rust side car, which does it in parallel without blocking the event loop.
+ * Files it does not know and a missing binary fall back to the JavaScript
+ * batches below, so the library is always complete.
  */
 const PARSE_BATCH_SIZE = 8;
 
 async function getParsedTracks(folders: string[] = []) {
   let allTracks: string[] = [];
-  const allParsedTracks: TrackType[] = [];
   for (const folder of folders) {
     const tracks = parseFolder(folder);
     allTracks = [...allTracks, ...tracks];
@@ -922,9 +885,46 @@ async function getParsedTracks(folders: string[] = []) {
     fileTracker.getTracks.map((track) => track.fileLocation)
   );
   const tracksToParse = allTracks.filter((t) => !alreadyParsed.has(t));
-  let processed = 0;
-  for (let i = 0; i < tracksToParse.length; i += PARSE_BATCH_SIZE) {
-    const batch = tracksToParse.slice(i, i + PARSE_BATCH_SIZE);
+
+  let allParsedTracks: TrackType[] = [];
+  let pendingTracks = tracksToParse;
+
+  const scanned = await scanWithRust(
+    tracksToParse,
+    (current, total) => {
+      sendNotificationToRenderer(
+        "notification.loadingSongs",
+        `${current}/${total}`,
+        "normal",
+        true
+      );
+    }
+  );
+
+  if (scanned) {
+    allParsedTracks = await Promise.all(
+      scanned.tracks.map((record) =>
+        finalizeTrack(record.fileLocation, {
+          title: record.title,
+          artist: record.artist,
+          album: record.album,
+          duration: record.duration,
+          pictures: [],
+          albumArt: record.albumArt,
+          dateAdded: record.dateAdded,
+        })
+      )
+    );
+    pendingTracks = scanned.unsupported;
+    console.log(
+      `${allParsedTracks.length} tracks parsed by the Rust scanner, ` +
+        `${pendingTracks.length} left to the JavaScript parser`
+    );
+  }
+
+  let processed = allParsedTracks.length;
+  for (let i = 0; i < pendingTracks.length; i += PARSE_BATCH_SIZE) {
+    const batch = pendingTracks.slice(i, i + PARSE_BATCH_SIZE);
     const results = await Promise.all(
       batch.map(async (track) => {
         processed += 1;

@@ -76,22 +76,30 @@ export default {
       }
     },
     adjustBase(filterValue) {
-      const bandGains = [0, 0, 0, 0, 0];
-      bandGains[0] = filterValue - 2 < 0 ? 0 : filterValue - 2;
-      bandGains[1] = filterValue - 4 < 0 ? 0 : filterValue - 4;
-      bandGains[2] = filterValue - 6 < 0 ? 0 : -filterValue + 6;
-      bandGains[3] = filterValue - 5 < 0 ? 0 : -filterValue + 5;
-      bandGains[4] = filterValue - 4 < 0 ? 0 : -filterValue + 4;
-      this.$emit("newGainValues", bandGains);
+      this.$emit("newGainValues", this.tiltCurve(filterValue, true));
     },
     adjustTreble(filterValue) {
-      const bandGains = [0, 0, 0, 0, 0];
-      bandGains[0] = filterValue - 4 < 0 ? 0 : -filterValue + 4;
-      bandGains[1] = filterValue - 5 < 0 ? 0 : -filterValue + 5;
-      bandGains[2] = filterValue - 6 < 0 ? 0 : -filterValue + 6;
-      bandGains[3] = filterValue - 4 < 0 ? 0 : filterValue - 4;
-      bandGains[4] = filterValue - 2 < 0 ? 0 : filterValue - 2;
-      this.$emit("newGainValues", bandGains);
+      this.$emit("newGainValues", this.tiltCurve(filterValue, false));
+    },
+    /**
+     * The bass and the treble sliders move every band at once with a smooth
+     * tilt: full boost on the side the slider belongs to, fading across the
+     * spectrum, and a gentle cut on the opposite end so the loudness does not
+     * run away. The number of bands comes from the store, so the curve keeps
+     * working when the equalizer gains one.
+     */
+    tiltCurve(gain, isBass) {
+      const bandCount = this.bandValuesFromState.length;
+      const values = [];
+      for (let index = 0; index < bandCount; index++) {
+        const position = bandCount > 1 ? index / (bandCount - 1) : 0;
+        // 1 on the side being adjusted, 0 on the other one
+        const side = isBass ? 1 - position : position;
+        const boost = gain * side * side;
+        const cut = -gain * 0.4 * (1 - side) * (1 - side);
+        values.push(Math.round(Math.max(-15, Math.min(15, boost + cut))));
+      }
+      return values;
     },
     adjustVolumeBoost(filterValue) {
       const boostedVolume = 1 + parseInt(filterValue, 10) / 15;
