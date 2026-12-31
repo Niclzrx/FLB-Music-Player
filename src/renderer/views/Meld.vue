@@ -77,6 +77,9 @@
     <div v-if="loading" class="meldLoadingBar"><span /></div>
 
     <main ref="content" class="meldContent">
+      <div v-show="nowPlaying" class="meldYouTubeHostWrap">
+        <div ref="ytPlayerHost" class="meldYouTubeHost" />
+      </div>
       <section v-if="showAccount" class="meldAccountPanel">
         <div class="meldAccountHeader">
           <div>
@@ -373,10 +376,6 @@
         </section>
       </template>
     </main>
-
-    <div v-show="nowPlaying" class="meldYouTubeHostWrap">
-      <div ref="ytPlayerHost" class="meldYouTubeHost" />
-    </div>
 
     <transition name="meldQueueFade">
       <section v-if="showQueue && nowPlaying" class="meldQueuePanel">
@@ -2206,15 +2205,14 @@ export default {
   }
 
   .meldYouTubeHostWrap {
-    position: fixed;
-    z-index: 54;
-    right: 24px;
-    bottom: 100px;
     width: 320px;
+    max-width: 100%;
     height: 200px;
+    margin: 0 0 20px auto;
     overflow: hidden;
     border-radius: 12px;
     background: black;
+    iframe { display: block; max-width: 100%; border: 0; }
   }
 
   .meldPlayerBar {
